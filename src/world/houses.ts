@@ -88,7 +88,9 @@ function house(k: Kit, b: Building, seed: number, older: boolean, lite: boolean,
   const r = rng(seed), rects = b.w!, areas = rects.map((w) => (w[2] - w[0]) * (w[3] - w[1])), main = areas.indexOf(Math.max(...areas));
   const apt = b.k === 'm', two = apt || b.h > 5.7, floors = apt ? clamp(Math.round((b.h - 1.5) / 3), 2, 4) : two ? 2 : 1;
   const base = 0.4, storey = 2.75, eaveFull = base + floors * storey;
-  const allBrick = r() < (apt ? 0.75 : two ? 0.18 : 0.42), half = !allBrick && r() < (older ? 0.15 : 0.5);
+  // The county records what each house is built of. Where it doesn't say, guess from the neighborhood.
+  const guess = r() < (apt ? 0.75 : two ? 0.18 : 0.42), mix = r() < (older ? 0.15 : 0.5), walls = b.f?.wall;
+  const allBrick = walls ? walls === 'Masonry' : guess, half = !allBrick && (walls ? walls === 'Frame + Masonry' : mix);
   const siding = pick(r, SIDING), brick = pick(r, BRICK), roof = pick(r, ROOF), door = pick(r, DOOR);
   const frame = r() < 0.85 ? WHITE : CREAM, shutter = two && r() < 0.5 && !apt ? pick(r, SHUTTER) : undefined, hipHouse = apt ? r() < 0.6 : r() < (older ? 0.22 : 0.45);
   const over = apt ? 0.5 : 0.42, wallB = allBrick ? k.brick : k.wall, wallC = allBrick ? brick : siding;

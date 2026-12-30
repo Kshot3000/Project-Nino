@@ -12,10 +12,17 @@ export interface Building {
   g?: [number, number, number];
   /** front door: x, wall z */
   d?: [number, number];
+  /** county assessor records */
+  f?: Facts;
+  /** recorded sales, newest first: date, price */
+  s?: [string, number][];
 }
 
+/** Cook County Assessor: year built, building and lot sq ft, bedrooms, full and half baths, fireplaces, storeys, walls, garage, basement, basement finish, central air. */
+export interface Facts { y?: number; sf?: number; lot?: number; bd?: number; ba?: number; hb?: number; fp?: number; st?: string; wall?: string; gar?: string; bs?: string; bf?: string; ac?: 1 }
+
 /**
- * One home for sale. This is the shape a RentCast or IDX feed would be mapped to:
+ * One home for sale. This is the shape an IDX feed would be mapped to:
  * match the feed's address to a building, then fill in the rest.
  */
 export interface Listing {

@@ -5,10 +5,12 @@ import { leafTexture, makeSurfaces, type Surfaces } from './textures';
 export const shared = {
   uTime: { value: 0 }, uNight: { value: 0 }, uSnow: { value: 0 },
   uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color(1, 1, 1) },
+  /** the chosen home, and how far trees in front of it have faded */
+  uPeek: { value: new THREE.Vector4(0, 0, 0, 0) },
 };
 
 type Shader = THREE.WebGLProgramParametersWithUniforms;
-const UNIFORMS = 'uniform float uTime,uNight,uSnow;uniform vec3 uSun,uSunColor;\n';
+const UNIFORMS = 'uniform float uTime,uNight,uSnow;uniform vec3 uSun,uSunColor;uniform vec4 uPeek;\n';
 const NOISE = `
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
@@ -33,6 +35,13 @@ function patch(m: THREE.MeshStandardMaterial, key: string, edit?: (s: Shader) =>
   m.customProgramCacheKey = () => key + snow;
   return m;
 }
+
+/** Trees between the camera and the chosen home fade away, so the home is never hidden. */
+const peek = (s: Shader) => {
+  s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    if(uPeek.w>.01){ vec3 b=uPeek.xyz-cameraPosition; float L=length(b); b/=L; vec3 q=vWP-cameraPosition; float t=dot(q,b), r=mix(2.,12.,t/L);
+      if(uPeek.w*(1.-smoothstep(r*.8,r,length(q-b*t)))*step(t,L-6.)>h21(gl_FragCoord.xy*.73)) discard; }`);
+};
 
 /** Break up the repeat of a ground texture with slow colour changes in world space. */
 const ground = (amount: number, extra = '') => (s: Shader) => {
@@ -94,7 +103,7 @@ export function makeMaterials(): Materials {
             transformed.x+=k*sin(uTime*1.1+o.x*.3+position.y*.5)+.05*sin(uTime*3.1+position.x*3.+o.z);
             transformed.z+=k*cos(uTime*.9+o.z*.3)+.05*cos(uTime*2.7+position.z*3.+o.x); }
         #endif`);
-      sh.fragmentShader = sh.fragmentShader
+      peek(sh); sh.fragmentShader = sh.fragmentShader
         // The normals describe the round crown, not the flat card, so don't flip them on the back.
         .replace('#include <normal_fragment_begin>', 'float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')
         .replace('#include <emissivemap_fragment>', `{ vec3 V=normalize(vWP-cameraPosition); float b=pow(max(0.,dot(V,uSun)),3.);
@@ -134,6 +143,6 @@ export function makeMaterials(): Materials {
     }),
     model: patch(std({ vertexColors: true, roughness: 0.85 }), 'model'),
     leaf: { broad: leafFrom(leafTexture('broad')), needle: leafFrom(leafTexture('needle')), small: leafFrom(leafTexture('small')) },
-    leafFrom, barkFrom: (map, normalMap) => patch(std({ map, normalMap, vertexColors: true, roughness: 1 }), 'bark', undefined, 0.7),
+    leafFrom, barkFrom: (map, normalMap) => patch(std({ map, normalMap, vertexColors: true, roughness: 1 }), 'bark', peek, 0.7),
   };
 }
