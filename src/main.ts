@@ -15,7 +15,7 @@ import { streetView } from './streetview';
 import { monthly, story } from './story';
 import { clock, dayName, daylight, facing, sunOn } from './world/sun';
 import type { Building, Listing, PlaceData, PlaceInfo, Quality, RegionData, Season } from './types';
-import { clamp, distance, money, shortMoney } from './util';
+import { clamp, distance, money, shortMoney, twoStory } from './util';
 import { Grass } from './world/grass';
 import { roomPicture, Rooms, STOPS } from './world/rooms';
 import { makeMaterials, shared } from './world/materials';
@@ -213,7 +213,7 @@ async function start() {
 
   function openListing(i: number) {
     if (!place) return; stopTour(); if (inside) closeInside(); listing = place.data.listings[i]!; const l = listing, b = place.data.buildings[l.b]!, st = story(l, b); picked = l.b; placePins(); setMode('fly'); interest.open(`${money(l.price)}, ${l.street}`);
-    const thumbs = h('div', { class: 'thumbs' }, ...STOPS.map((o, k) => h('button', { onclick: () => void openInside(i, k) }, h('img', { src: roomPicture(o), alt: '', loading: 'lazy' }), h('span', {}, o.name))));
+    const thumbs = h('div', { class: 'thumbs' }, ...STOPS.map((o, k) => h('button', { onclick: () => void openInside(i, k) }, h('img', { src: roomPicture(o, twoStory(b)), alt: '', loading: 'lazy' }), h('span', {}, o.name))));
     show(false, h('div', { class: 'hero' }, shot(i), h('span', { class: 'sample' }, 'Sample listing')), h('button', { class: 'back', onclick: () => { homes(); } }, 'Back to homes'), h('p', { class: 'price' }, money(l.price)), h('h3', {}, l.street),
       h('dl', {}, ...([['Beds', l.beds], ['Baths', l.baths], ['Sq ft', l.sqft.toLocaleString('en-US')]] as const).map(([k, val]) => h('div', {}, h('dt', {}, k), h('dd', {}, String(val))))),
       h('button', { class: 'btn main', onclick: () => void tour(i) }, 'Take the tour'), h('div', { class: 'two' }, h('button', { class: 'btn', onclick: () => stand(b) }, 'Stand out front'), h('button', { class: 'btn', onclick: () => void openInside(i) }, 'Step inside')),
@@ -270,7 +270,7 @@ async function start() {
   async function openInside(i: number, at = 0, guided = false): Promise<boolean> {
     if (!place) return false; if (!guided) stopTour(); const mine = tourId; $('fade').classList.add('on'); await new Promise((r) => setTimeout(r, 480)); if (!place || mine !== tourId) { $('fade').classList.remove('on'); return false; }
     const opened = place.data.listings[i]!; interest.open(`${money(opened.price)}, ${opened.street}`);
-    const rooms = new Rooms(mobile); inside = rooms; rig.mode = 'inside'; rig.pace = 1.15; setMode('inside'); $('modes').hidden = true; $('rooms').hidden = false; $('rooms').replaceChildren(...STOPS.map((s, k) => h('button', { onclick: () => { if (!cap.hidden) stopTour(); void room(k); } }, s.name)));
+    const rooms = new Rooms(mobile, twoStory(place.data.buildings[place.data.listings[i]!.b]!)); inside = rooms; rig.mode = 'inside'; rig.pace = 1.15; setMode('inside'); $('modes').hidden = true; $('rooms').hidden = false; $('rooms').replaceChildren(...STOPS.map((s, k) => h('button', { onclick: () => { if (!cap.hidden) stopTour(); void room(k); } }, s.name)));
     const l = listing ?? place.data.listings[i]!;
     show(true, h('button', { class: 'back', onclick: () => { closeInside(); openListing(i); } }, 'Back outside'), h('h2', {}, `${money(l.price)}, ${l.street}`), h('p', { class: 'small' }, 'This is a sample interior, not the inside of this home. With a listing feed connected, the home’s own photos or 3D scan open here.'));
     const ok = await room(at, true); if (inside === rooms || !inside) $('fade').classList.remove('on'); return ok;
