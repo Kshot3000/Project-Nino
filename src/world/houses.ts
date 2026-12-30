@@ -103,7 +103,7 @@ function house(k: Kit, b: Building, seed: number, older: boolean, lite: boolean,
   const over = apt ? 0.5 : 0.42, wallB = allBrick ? k.brick : k.wall, wallC = allBrick ? brick : siding;
 
   const list: Wing[] = rects.map((rc, i) => {
-    const o = b.o?.[i]; if (o) { const eave = Math.max(2.75, o[0]); return { r: rc, eave, rise: Math.max(o[3] === 2 ? 0.2 : 0.5, o[1] - eave), axis: o[2] ? 'z' : 'x', hip: o[3] === 1 }; }
+    const o = b.o?.[i]; if (o) { const eave = Math.max(2.75, o[0]), across = o[2] ? rc[2] - rc[0] : rc[3] - rc[1]; return { r: rc, eave, rise: Math.min(across * 0.46, Math.max(o[3] === 2 ? 0.2 : 0.5, o[1] - eave)), axis: o[2] ? 'z' : 'x', hip: o[3] === 1 }; }
     const w = rc[2] - rc[0], d = rc[3] - rc[1], low = i !== main && two && !apt && areas[i]! < areas[main]! * 0.5 && r() < 0.6;
     const eave = low ? base + storey : eaveFull, s = Math.min(w, d);
     // Lidar gives the height of the top of the roof, so aim the ridge at it.
@@ -151,6 +151,17 @@ function house(k: Kit, b: Building, seed: number, older: boolean, lite: boolean,
       }
     }
     roofOf(k, w, wallB, roof, wallC, over, frame);
+    if (!lite && w.rise > 0.5) {
+      // Downspouts from the eaves at the front corners, and pipes and a vent on the back slope of the main roof
+      if (w.axis === 'x') { const f = facesOf(w.r)[0]!; if (f.axis === 'x' && f.out > 0) for (const u of [f.a + 0.2, f.b - 0.28]) if (!covered(u, f.at + 0.3, 1, i)) slab(k.trim, f, u, u + 0.08, 0.12, w.eave - 0.05, 0.03, 0.1, frame, 'yY'); }
+      if (i === main) {
+        const [x0, z0, x1, z1] = w.r, X = w.axis === 'x', half = (X ? z1 - z0 : x1 - x0) / 2, long = X ? x1 - x0 : z1 - z0;
+        for (const [t, v, s, h] of [[0.32, 0.45, 0.05, 0.4], [0.4, 0.7, 0.04, 0.3], [0.55, 0.22, 0.16, 0.2], [0.75, 0.22, 0.16, 0.2]] as const) {
+          const along = (X ? x0 : z0) + long * t, side = -half * v, y = w.eave + w.rise * (1 - v) + 0.1, x = X ? along : (x0 + x1) / 2 + side, z = X ? (z0 + z1) / 2 + side : along;
+          if (!list.some((o, j) => j !== i && inside(o.r, x, z))) k.trim.box(x - s, y - 0.15, z - s, x + s, y + h, z + s, s > 0.1 ? DARK : STONE, '');
+        }
+      }
+    }
   });
 
   if (apt) {

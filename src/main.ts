@@ -5,7 +5,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { N8AOPass } from 'n8ao';
-import { agentCard, embedded, loadAgent, onAgent, openContact } from './agent';
+import { agentCard, embedded, loadAgent, onAgent, openContact, sameSite } from './agent';
 import { Rig, type Mode, type Shot } from './camera';
 import { $, h } from './dom';
 import { Interest } from './interest';
@@ -152,7 +152,7 @@ async function start() {
     const cam = new THREE.PerspectiveCamera(40, 16 / 9, 0.5, 3000), W = mobile ? 380 : 640, H = Math.round((W * 9) / 16), size = renderer.getSize(new THREE.Vector2()); shots = [];
     scene.updateMatrixWorld(); sky.refresh(); renderer.setPixelRatio(1); renderer.setSize(W, H, false);
     for (const l of p.data.listings) {
-      const b = p.data.buildings[l.b]!, f = front(b), [tx, tz] = world(b, 0, f - 3), [x, z] = bestSpot(p, b, tx, tz, [15, 18, 12], [6, -6, 9, -9, 2, -2, 12, -12]); cam.position.set(x, 3.4, z); cam.lookAt(tx, 2.5, tz); cam.updateMatrixWorld(); p.update(0, cam.position, sky.night); sky.follow(new THREE.Vector3(tx, 0, tz), 45); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam);
+      const b = p.data.buildings[l.b]!, f = front(b), [tx, tz] = world(b, 0, f - 3), [x, z] = bestSpot(p, b, tx, tz, [15, 18, 12, 10], [6, -6, 9, -9, 2, -2, 12, -12, 15, -15]); cam.position.set(x, 3.4, z); cam.lookAt(tx, 2.5, tz); cam.updateMatrixWorld(); p.update(0, cam.position, sky.night); sky.follow(new THREE.Vector3(tx, 0, tz), 45); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam);
       const c = h('canvas', { width: W, height: H, role: 'img', 'aria-label': `3D view of the home on ${l.street}` }) as HTMLCanvasElement; c.getContext('2d')!.drawImage(canvas, 0, 0, W, H); shots.push(c);
     }
     renderer.setPixelRatio(ratio); renderer.setSize(size.x, size.y, false); shadowDirty = 3;
@@ -168,7 +168,7 @@ async function start() {
   for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown'] as const) addEventListener(e, () => (touched = performance.now()), { passive: true });
   setInterval(() => { if (!document.hidden && performance.now() - touched < 60000) interest.tick(1); }, 1000);
   /** In a realtor's site, their page opens its own form. The message holds only the sample home, nothing about the visitor. */
-  const contact = (l?: Listing) => embedded ? window.parent.postMessage({ type: 'nino:contact', home: l ? { place: where!.id, index: place!.data.listings.indexOf(l), street: l.street, price: l.price } : null, activity: interest.lines() }, '*') : openContact(l ? `${money(l.price)}, ${l.street}, ${where!.name} (sample listing)` : where ? `Homes in ${where.name}` : 'A home in the Palatine area', interest.lines());
+  const contact = (l?: Listing) => embedded ? window.parent.postMessage({ type: 'nino:contact', home: l ? { place: where!.id, index: place!.data.listings.indexOf(l), street: l.street, price: l.price } : null, activity: sameSite ? interest.lines() : [] }, '*') : openContact(l ? `${money(l.price)}, ${l.street}, ${where!.name} (sample listing)` : where ? `Homes in ${where.name}` : 'A home in the Palatine area', interest.lines());
   const month = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   /** Homes the county has a recent sale for, newest first. */
   const sold = () => { const list = place!.data.buildings.flatMap((b, i) => (b.s && b.n ? [{ b, i, date: b.s[0]![0], price: b.s[0]![1] }] : [])).sort((a, b) => (a.date < b.date ? 1 : -1)), from = list[0] ? `${+list[0].date.slice(0, 4) - 1}${list[0].date.slice(4)}` : ''; return list.filter((x) => x.date >= from); };
@@ -191,8 +191,8 @@ async function start() {
     return h('details', { class: 'pay' }, h('summary', {}, 'Estimate the monthly payment'), h('p', {}, out, ' a month'), h('label', {}, h('span', {}, 'Down payment'), dv), down, h('label', {}, h('span', {}, 'Interest rate, %'), rate), h('p', { class: 'note' }, 'Loan payment on a 30-year fixed loan. Property tax, insurance and dues are extra. Use the rate your lender gives you.'));
   }
 
-  /** Opens Google Street View in a new tab, from the street and facing the house. */
-  const realStreet = (b: Building, sample: boolean) => { const [x, z] = path(b).street, [hx, hz] = world(b, 0, 0); return h('p', { class: 'small' }, h('a', { href: streetView(x, z, hx - x, hz - z), target: '_blank', rel: 'noopener' }, 'See the real street'), sample ? ' in Google Street View. The real house there is not for sale.' : ' in Google Street View.'); };
+  /** Opens Google Street View in a new tab, facing the house. Only for homes a visitor looks up, never beside a pretend price. */
+  const realStreet = (b: Building) => { const [x, z] = path(b).street, [hx, hz] = world(b, 0, 0); return h('p', { class: 'small' }, h('a', { href: streetView(x, z, hx - x, hz - z), target: '_blank', rel: 'noopener' }, 'See the real street'), ' in Google Street View.'); };
 
   /** When direct sun reaches the front and back of a home, for each season. */
   function sunlight(b: Building): HTMLElement {
@@ -215,7 +215,7 @@ async function start() {
       h('dl', {}, ...([['Beds', l.beds], ['Baths', l.baths], ['Sq ft', l.sqft.toLocaleString('en-US')]] as const).map(([k, val]) => h('div', {}, h('dt', {}, k), h('dd', {}, String(val))))),
       h('button', { class: 'btn main', onclick: () => void tour(i) }, 'Take the tour'), h('div', { class: 'two' }, h('button', { class: 'btn', onclick: () => stand(b) }, 'Stand out front'), h('button', { class: 'btn', onclick: () => void openInside(i) }, 'Step inside')),
       thumbs, h('h3', {}, st.headline), h('p', {}, st.text), h('ul', { class: 'tags' }, ...st.features.map((f) => h('li', {}, f))), h('p', {}, h('b', {}, 'Open house: '), st.openHouse),
-      realStreet(b, true), sunlight(b), payment(l.price), h('h3', {}, 'Close by, in a straight line'), nearList(l), agentCard(() => contact(l)), h('p', { class: 'note' }, 'The price, rooms, description and open house are invented for this demo. This home is not for sale.'));
+      sunlight(b), payment(l.price), h('h3', {}, 'Close by, in a straight line'), nearList(l), agentCard(() => contact(l)), h('p', { class: 'note' }, 'The price, rooms, description and open house are invented for this demo. This home is not for sale.'));
     circle(b);
   }
 
@@ -246,7 +246,9 @@ async function start() {
   function stand(b: Building) { const f = front(b), [x, z] = world(b, 2, f + 13), [px, pz] = rig.collide ? rig.collide(x, z) : [x, z]; setMode('walk'); void rig.walkAt(px, pz, b.r + 0.12, 0.06, 1.8); }
   /** Standing at the door of a sample home offers a way in. */
   const door = $('door'); let doorOf = -1; door.addEventListener('click', () => { if (doorOf < 0 || !place) return; listing = place.data.listings[doorOf]!; picked = listing.b; void openInside(doorOf); });
-  const atDoor = () => { let at = -1; if (place && rig.mode === 'walk' && !rig.flying && cap.hidden) at = place.data.listings.findIndex((l) => { const [x, z] = path(place!.data.buildings[l.b]!).step; return Math.hypot(x - rig.cam.position.x, z - rig.cam.position.z) < 5; }); doorOf = at; door.hidden = at < 0; };
+  const atDoor = () => { let at = -1; if (place && rig.mode === 'walk' && !rig.flying && cap.hidden) at = place.data.listings.findIndex((l) => { const [x, z] = path(place!.data.buildings[l.b]!).step; return Math.hypot(x - rig.cam.position.x, z - rig.cam.position.z) < 5; }); doorOf = at; door.hidden = at < 0; 
+    // A sample home borrows someone's real house, so the link to the real street stays away from it
+    const eye = rig.cam.position; $('real').hidden = rig.mode !== 'walk' || !cap.hidden || !place || place.data.listings.some((l) => { const b = place!.data.buildings[l.b]!; return Math.hypot(b.x + place!.data.x - eye.x, b.z + place!.data.z - eye.z) < 45; }); };
 
   function openHouse(i: number) {
     if (!place) return; const li = place.data.listings.findIndex((l) => l.b === i); if (li >= 0) return openListing(li);
@@ -256,8 +258,8 @@ async function start() {
     const more: [string, string | undefined][] = f ? [['Built', f.y ? String(f.y) : undefined], ['Lot', f.lot ? `${n(f.lot)} sq ft` : undefined], ['Style', f.st], ['Walls', f.wall === 'Masonry' ? 'Brick or stone' : f.wall === 'Frame + Masonry' ? 'Frame with brick or stone' : f.wall], ['Garage', f.gar && f.gar !== '0 cars' ? f.gar.replace(/^1 cars/, '1 car') : undefined], ['Basement', f.bs ? `${f.bs}${f.bf === 'Formal Rec Room' ? ', finished' : ''}` : undefined], ['Fireplaces', f.fp ? String(f.fp) : undefined], ['Central air', f.ac ? 'Yes' : undefined]] : [];
     show(false, h('button', { class: 'back', onclick: () => homes() }, 'Back to homes'), h('h2', {}, b.t ?? b.n!), b.t && b.n ? h('p', {}, b.n) : null, h('p', { class: 'small' }, 'Not for sale on this site.'),
       h('dl', {}, ...top.map(([k, val]) => h('div', {}, h('dt', {}, k), h('dd', {}, val)))), more.length ? h('ul', { class: 'near facts' }, ...more.filter((x) => x[1]).map(([k, val]) => h('li', {}, h('span', {}, k), h('span', {}, val!)))) : null,
-      h('button', { class: 'btn main', onclick: () => stand(b) }, 'Stand out front'), realStreet(b, false), b.s ? h('h3', {}, 'Recorded sales') : null, b.s ? h('ul', { class: 'near facts' }, ...b.s.map(([d, p]) => h('li', {}, h('span', {}, month(d)), h('span', {}, money(p))))) : null,
-      b.k === 'h' ? sunlight(b) : null, b.k === 'h' ? agentCard(() => embedded ? window.parent.postMessage({ type: 'nino:contact', home: { place: where!.id, index: null, street: b.n ?? '', price: null }, activity: interest.lines() }, '*') : openContact(`${b.n ?? 'A home'} (not listed)`, interest.lines(), 'What could a home like this sell for?')) : null,
+      h('button', { class: 'btn main', onclick: () => stand(b) }, 'Stand out front'), realStreet(b), b.s ? h('h3', {}, 'Recorded sales') : null, b.s ? h('ul', { class: 'near facts' }, ...b.s.map(([d, p]) => h('li', {}, h('span', {}, month(d)), h('span', {}, money(p))))) : null,
+      b.k === 'h' ? sunlight(b) : null, b.k === 'h' ? agentCard(() => embedded ? window.parent.postMessage({ type: 'nino:contact', home: { place: where!.id, index: null, street: b.n ?? '', price: null }, activity: sameSite ? interest.lines() : [] }, '*') : openContact(`${b.n ?? 'A home'} (not listed)`, interest.lines(), 'What could a home like this sell for?')) : null,
       h('p', { class: 'note' }, f ? 'Real facts and sales from Cook County Assessor records, which can be out of date. Outline and height from open map data and aerial lidar.' : 'Address from the National Address Database. Outline and height from open map data and aerial lidar.'));
     if (rig.mode === 'fly') circle(b);
   }
@@ -301,7 +303,7 @@ async function start() {
   const soldPins = (list: string[]) => setPins(list.flatMap((s) => { const i = byAddress(s), b = i < 0 ? undefined : place!.data.buildings[i]!; if (!b?.s) return []; const [x, z] = world(b, 0, 0); return [pin('sale sold', shortMoney(b.s[0]![1]), x, b.h + 3, z, 1600, () => { document.body.classList.remove('filming'); openHouse(i); })]; }));
   /** A picture of the front of a house, large enough to print. */
   function still(b: Building): string {
-    const cam = new THREE.PerspectiveCamera(42, 16 / 9, 0.3, 3000), W = 1600, H = 900, size = renderer.getSize(new THREE.Vector2()), f = front(b), [tx, tz] = world(b, 0, f - 2), [cx, cz] = bestSpot(place!, b, tx, tz, [16, 19, 13], [5, -5, 8, -8, 2, -2]), peek = shared.uPeek.value, w = peek.w;
+    const cam = new THREE.PerspectiveCamera(42, 16 / 9, 0.3, 3000), W = 1600, H = 900, size = renderer.getSize(new THREE.Vector2()), f = front(b), [tx, tz] = world(b, 0, f - 2), [cx, cz] = bestSpot(place!, b, tx, tz, [16, 19, 13, 11], [5, -5, 8, -8, 2, -2, 11, -11, 14, -14]), peek = shared.uPeek.value, w = peek.w;
     renderer.setPixelRatio(1); renderer.setSize(W, H, false); cam.position.set(cx, 3, cz); cam.lookAt(tx, 2.6, tz); cam.updateMatrixWorld(); place!.sharp(true); place!.update(0, cam.position, sky.night); sky.follow(new THREE.Vector3(tx, 0, tz), 45); sky.refresh(); peek.w = 0; renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam);
     const c = h('canvas', { width: W, height: H }) as HTMLCanvasElement; c.getContext('2d')!.drawImage(canvas, 0, 0); place!.sharp(false); peek.w = w; renderer.setPixelRatio(ratio); renderer.setSize(size.x, size.y, false); shadowDirty = 3; return c.toDataURL('image/jpeg', 0.86);
   }

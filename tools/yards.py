@@ -15,7 +15,7 @@ from shapely.ops import linemerge, substring
 
 from county import CACHE, CFG, KX, KZ, LAT0, LON0, ROOT, get
 
-KINDS = ["fence_privacy", "fence_picket", "hedge", "fence_gate", "patio_set", "basketball_hoop", "trash_bin", "kids_bike", "hydrant", "utility_pole", "fence_post"]
+KINDS = ["fence_privacy", "fence_picket", "hedge", "fence_gate", "patio_set", "basketball_hoop", "trash_bin", "kids_bike", "hydrant", "utility_pole", "fence_post", "air_conditioner"]
 STEP = {"fence_privacy": 2.4, "fence_picket": 2.4, "hedge": 2.0}
 
 
@@ -155,6 +155,12 @@ def build(cfg):
                         spot = at(x, gz - 0.7 - 0.75 * m)
                         if not shapely.contains_xy(solid, *spot):
                             put("trash_bin", *spot, b["r"] + side * math.pi / 2)
+        if (b.get("f") or {}).get("ac"):  # The county says which homes have central air
+            for x, z in ((x0 + 1.4, z0 - 0.75), (x1 - 1.4, z0 - 0.75), (x0 - 0.75, z0 + 1.5)):
+                spot = at(x, z)
+                if not solid.intersects(Point(spot).buffer(0.45)) and not paved.intersects(Point(spot).buffer(0.4)):
+                    put("air_conditioner", *spot, b["r"])
+                    break
         if rng.random() < 0.04 and b.get("d"):
             put("kids_bike", *at(b["d"][0] + rng.choice([-2.4, 2.4]), b["d"][1] + 4.5), rng.uniform(0, 6.28))
 

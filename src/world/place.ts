@@ -204,6 +204,8 @@ export class Place {
   sharp(on: boolean) { this.trees.sharp(on); }
   setSeason(s: Season) { this.trees.setSeason(s); }
 
+  private spots?: [number, number][];
+  private get posts(): [number, number][] { return (this.spots ??= [...this.data.lamps.map(([x, z]): [number, number] => [x, z]), ...(this.data.yard ?? []).filter((y) => YARD[y[0]] === 'utility_pole').map((y): [number, number] => [y[1], y[2]])]); }
   /** Fences, hedges, patios, hydrants and power lines from tools/yards.py. */
   private yards() {
     const wood = ['#c9c2b8', '#b3ada3', '#d8c4a6', '#a89c8e'].map((c) => new THREE.Color(c)), tones: Record<string, string[]> = { patio_set: ['#ffffff', '#c9d8c0', '#e3b9a0', '#9fb4c8'], trash_bin: ['#ffffff', '#8fb0d6', '#9cc79a'], kids_bike: ['#ffffff', '#ffb0a0', '#a9d0ff'] }, white = new THREE.Color('#fff');
@@ -275,7 +277,9 @@ export class Place {
   /** How open the view is from one point to another: metres between the sight line and the nearest crown. */
   clearance(ax: number, az: number, bx: number, bz: number): number {
     const ox = this.group.position.x, oz = this.group.position.z, x0 = ax - ox, z0 = az - oz, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1; let best = 20;
-    for (const [x, z, k, s] of this.data.trees) { const t = Math.min(0.92, Math.max(0, ((x - x0) * dx + (z - z0) * dz) / l2)), g = Math.hypot(x0 + dx * t - x, z0 + dz * t - z) - (k === 1 ? 5 : k === 4 ? 2.2 : k === 3 ? 3 : 4) * s; if (g < best) best = g; }
+    for (const [x, z, k, s] of this.data.trees) { const t = Math.min(0.92, Math.max(0, ((x - x0) * dx + (z - z0) * dz) / l2)), g = Math.hypot(x0 + dx * t - x, z0 + dz * t - z) - [4.9, 6.2, 5.4, 2.9, 2.8, 0.8][k]! * s * (s > 1.25 ? 0.75 : 1); if (g < best) best = g; }
+    // A pole in the middle of the picture is as bad as a tree
+    for (const [x, z] of this.posts) { const t = (x - x0) * dx + (z - z0) * dz; if (t < 0 || t > l2) continue; const g = Math.hypot(x0 + (dx * t) / l2 - x, z0 + (dz * t) / l2 - z) - 1.6; if (g < best) best = g; }
     return best;
   }
 
