@@ -35,11 +35,11 @@ class Sh:
         return n
 
     def pos(s, scale=(1, 1, 1), rot=(0, 0, 0)):
-        g = s.nt.nodes.new('ShaderNodeNewGeometry')
+        g = s.nt.nodes.new('ShaderNodeTexCoord')         # room coordinates, so patterns turn with the room
         mp = s.nt.nodes.new('ShaderNodeMapping')
         mp.inputs['Scale'].default_value = scale
         mp.inputs['Rotation'].default_value = rot
-        s.nt.links.new(g.outputs['Position'], mp.inputs['Vector'])
+        s.nt.links.new(g.outputs['Object'], mp.inputs['Vector'])
         return mp.outputs[0]
 
     def ramp(s, fac, stops):
@@ -165,9 +165,9 @@ def mat(kind, color='#ffffff', **k):
     elif kind == 'tile':
         ax = k.get('axis', 'x')
         rot = (math.pi / 2, 0, 0) if ax == 'x' else (math.pi / 2, 0, math.pi / 2)
-        g = s.nt.nodes.new('ShaderNodeNewGeometry')
+        g = s.nt.nodes.new('ShaderNodeTexCoord')
         sx = s.nt.nodes.new('ShaderNodeSeparateXYZ')
-        s.nt.links.new(g.outputs['Position'], sx.inputs[0])
+        s.nt.links.new(g.outputs['Object'], sx.inputs[0])
         cb = s.nt.nodes.new('ShaderNodeCombineXYZ')
         s.nt.links.new(sx.outputs[{'x': 0, 'y': 1, 'f': 0}[ax]], cb.inputs[0])
         s.nt.links.new(sx.outputs[2 if ax != 'f' else 1], cb.inputs[1])
@@ -235,6 +235,17 @@ class G:
             b = min(b, .45 * min(x1 - x0, y1 - y0, z1 - z0))
             bmesh.ops.bevel(bm, geom=bm.edges[:], offset=b, segments=seg, affect='EDGES', profile=.5)
         return s.put(bm, m, 50 if seg > 1 else 30)
+
+    def mold(s, x0, x1, y0, y1, z0, z1, m, b=.003):
+        """Box fixed to a wall behind it (y1), and to the floor when z0 is 0. The hidden sides are left open and keep
+        a square edge: a bevel there is a groove that bakes as a dark dashed line."""
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=1, matrix=M.Translation(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)) @ M.Diagonal((x1 - x0, y1 - y0, z1 - z0, 1)))
+        hid = lambda q: all(abs(v.co.y - y1) < 1e-6 for v in q.verts) or (z0 == 0 and all(abs(v.co.z) < 1e-6 for v in q.verts))
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if hid(f)], context='FACES')
+        b = min(b, .45 * min(x1 - x0, y1 - y0, z1 - z0))
+        bmesh.ops.bevel(bm, geom=[e for e in bm.edges if len(e.link_faces) == 2], offset=b, segments=1, affect='EDGES', profile=.5)
+        return s.put(bm, m, 30)
 
     def cbox(s, x, y, z, w, d, h, m, b=.003, seg=1, rot=None):
         bm = bmesh.new()
@@ -531,17 +542,38 @@ def shaker(g, x0, x1, z0, z1, y, m, pull=None, metal=None, gap=.003, rail=.058):
             g.pipe([(x, f, z + q * L * .38), (x, f - .03, z + q * L * .38)], .0045, metal, 6)
 
 
+def cut(r, h):
+    """Rectangle r without rectangle h, as up to four rectangles."""
+    if not h:
+        return [r]
+    x0, y0, x1, y1 = r
+    a, b, c, d = max(h[0], x0), max(h[1], y0), min(h[2], x1), min(h[3], y1)
+    return [q for q in ((x0, y0, a, y1), (c, y0, x1, y1), (a, y0, c, b), (a, d, c, y1)) if q[2] - q[0] > 1e-4 and q[3] - q[1] > 1e-4]
+
+
+def carpet(g, *rings):
+    """Rug from the border inwards: (x0, x1, y0, y1, colour). Bands lie beside each other, never on top, so nothing flickers."""
+    for i, (x0, x1, y0, y1, c) in enumerate(rings):
+        n = rings[i + 1] if i + 1 < len(rings) else None
+        for a, b, d, e in cut((x0, y0, x1, y1), n and (n[0], n[2], n[1], n[3])):
+            g.box(a, d, b, e, 0, .012 + .001 * i, mat('rug', c), 0)
+
+
 class Room:
     """Rectangular room seen from inside. Walls: n (+Y), s (-Y), e (+X), w (-X)."""
-    def __init__(s, x0, x1, y0, y1, h, wall='#ece7dc', trim='#f6f4ee', floor='#b98d5e', ceil='#f7f5f0', faxis='x', walls=None, crown=True):
+    def __init__(s, x0, x1, y0, y1, h, wall='#ece7dc', trim='#f6f4ee', floor='#b98d5e', ceil='#f7f5f0', faxis='x', walls=None, crown=True, hole=None, well=None):
+        """hole, well: (x0, y0, x1, y1) left out of the ceiling or the floor for a stair."""
         s.x0, s.x1, s.y0, s.y1, s.h = x0, x1, y0, y1, h
         s.trim, s.wallc, s.walls = mat('paint', trim, rough=.4), wall, walls or {}
         s.crown = crown
         g = G(name='floor')
-        g.quad([(x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0)], floor if not isinstance(floor, str) else mat('floor', floor, axis=faxis))
+        s.floorm = fm = floor if not isinstance(floor, str) else mat('floor', floor, axis=faxis)
+        for a, b, c, d in cut((x0, y0, x1, y1), well):
+            g.quad([(a, b, 0), (c, b, 0), (c, d, 0), (a, d, 0)], fm)
         g = G(name='ceiling')
         k = .0848 if crown else 0                   # stops behind the crown moulding, so no dark edge bakes in
-        g.quad([(x0 + k, y1 - k, h), (x1 - k, y1 - k, h), (x1 - k, y0 + k, h), (x0 + k, y0 + k, h)], mat('paint', ceil, rough=.95))
+        for a, b, c, d in cut((x0 + k, y0 + k, x1 - k, y1 - k), hole):
+            g.quad([(a, d, h), (c, d, h), (c, b, h), (a, b, h)], mat('paint', ceil, rough=.95))
         if crown:                                   # keeps daylight out of the hollow behind the crown; never exported
             g, m, e, t, b = G(name='blocker'), mat('paint', '#8a857c', rough=1), .002, h + .003, h - .13
             q = [(x0 - e, y0 - e), (x1 + e, y0 - e), (x1 + e, y1 + e), (x0 - e, y1 + e)]
@@ -572,8 +604,8 @@ class Room:
             u = a
             for c0, c1 in cuts + [(b, b)]:
                 if c0 > u + .01:
-                    g.box(u, c0, -.015, 0, 0, .13, s.trim, .003)
-                    g.box(u, c0, -.024, -.012, 0, .022, s.trim, .004)
+                    g.mold(u, c0, -.015, 0, 0, .13, s.trim, .003)
+                    g.mold(u, c0, -.024, -.015, 0, .022, s.trim, .004)
                 u = c1
         if s.crown:
             bm = bmesh.new()
@@ -590,15 +622,15 @@ class Room:
         t, T, D = s.trim, .085, .12
         x0, x1, z1 = u - w / 2, u + w / 2, z + h
         for q in ([(x0, 0, z), (x0, D, z), (x0, D, z1), (x0, 0, z1)], [(x1, D, z), (x1, 0, z), (x1, 0, z1), (x1, D, z1)], [(x0, D, z1), (x1, D, z1), (x1, 0, z1), (x0, 0, z1)], [(x0, 0, z), (x1, 0, z), (x1, D, z), (x0, D, z)]):
-            g.quad(q, t)
+            g.quad(q, s.floorm if z < .05 and q[0][2] == q[2][2] == z and not kind.startswith('win') else t)
         lo = z - (T if z > .05 else 0)
-        g.box(x0 - T, x0, -.018, 0, z if z > .05 else 0, z1, t, .003)
-        g.box(x1, x1 + T, -.018, 0, z if z > .05 else 0, z1, t, .003)
-        g.box(x0 - T - .012, x1 + T + .012, -.022, 0, z1, z1 + T + .015, t, .003)
-        g.box(x0 - T - .025, x1 + T + .025, -.034, 0, z1 + T + .015, z1 + T + .035, t, .004)
+        g.mold(x0 - T, x0, -.018, 0, z if z > .05 else 0, z1, t, .003)
+        g.mold(x1, x1 + T, -.018, 0, z if z > .05 else 0, z1, t, .003)
+        g.mold(x0 - T - .012, x1 + T + .012, -.022, 0, z1, z1 + T + .015, t, .003)
+        g.mold(x0 - T - .025, x1 + T + .025, -.034, 0, z1 + T + .015, z1 + T + .035, t, .004)
         if z > .05:
             g.box(x0 - T - .02, x1 + T + .02, -.05, .02, z - .025, z, t, .005)
-            g.box(x0 - T, x1 + T, -.016, 0, z - .025 - T, z - .025, t, .003)
+            g.mold(x0 - T, x1 + T, -.016, 0, z - .025 - T, z - .025, t, .003)
         if kind.startswith('win'):
             n = int(kind[3:] or 1)
             uw = w / n
@@ -630,6 +662,22 @@ class Room:
                     g.box(p0, p1, y - .001, y + .004, a, b, mat('paint', '#e2dfd7', rough=.4), 0)
                     g.box(p0 + .03, p1 - .03, y - .006, y + .004, a + .03, b - .03, t, .006)
             g.lathe(x1 - .07, y - .055, z + .96, [(0, 0), (.022, .004), (.028, .02), (.022, .036), (0, .04)], mat('metal', '#2c2b29', rough=.35), 14)
+        elif kind.startswith('ajar'):                  # a leaf that stands open into this room, hinged at x0 or x1
+            e, sg = (x0 + .004, 1) if kind[4] == '0' else (x1 - .004, -1)
+            a, b = sorted((e, e + sg * .036))
+            ln = w - .012
+            q, g = g, G(name='leaf')
+            g.t = q.t
+            g.box(a, b, -ln, -.004, .012, z1 - .004, t, .002)
+            for q in (a, b):
+                for z0, zz in ((.20, .86), (.98, z1 - .12)):
+                    for p0, p1 in ((-ln + .11, -ln / 2 - .04), (-ln / 2 + .04, -.12)):
+                        for c in ((p0, p1, z0, z0 + .025), (p0, p1, zz - .025, zz), (p0, p0 + .025, z0, zz), (p1 - .025, p1, z0, zz)):
+                            g.box(q - .006, q + .006, *c, t, .005)
+            for d in (-1, 1):
+                k = (a if d < 0 else b)
+                g.pipe([(k, -ln + .065, 1.0), (k + d * .045, -ln + .065, 1.0)], .010, mat('metal', '#2c2b29', rough=.35), 10)
+                g.soft(k + d * .055, -ln + .065, 1.0, .042, .056, .056, mat('metal', '#2c2b29', rough=.35), .02, 0, n=5)
         elif kind == 'dark':                          # opening into a dim hall
             hw, d1 = mat('paint', s.wallc, rough=.9), 1.5
             a, b = x0 - .5, x1 + .5

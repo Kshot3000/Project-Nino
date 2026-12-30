@@ -90,4 +90,4 @@ Furnished example rooms with the light baked into the textures. They are illustr
 - Materials are unlit and the tone mapping is already in the picture. Set `material.toneMapped = false` on them, and add no lights and no tone mapping pass.
 - The empty node `view` sits at the best starting point at eye height and looks along its -Z, so a camera can copy its world position and rotation.
 - Nodes: `<room>_a` and `<room>_b` (the room), `outside` (the garden picture behind the windows).
-- Three draw calls and about 80,000 triangles.
+- Three draw calls. Triangles: `living_kitchen` 80,000, `dining` 45,000, `bedroom` 40,000, `bathroom` 16,000.
