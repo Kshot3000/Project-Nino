@@ -72,6 +72,8 @@ export class Rig {
     return this.travel(this.orbit(t, o.dist, yaw, pitch), time, () => { this.mode = 'fly'; this.target.copy(t); this.dist = o.dist; });
   }
   walkAt(x: number, z: number, yaw: number, pitch = 0.02, time = 2.2): Promise<void> { return this.travel({ x, y: EYE, z, yaw, pitch }, time, () => { this.mode = 'walk'; this.floor = 0; this.pos.set(x, EYE, z); }); }
+  /** Ends a flight at once, so that it can't land later and take the camera out of a home. */
+  land() { const f = this.flight; this.flight = undefined; f?.done(); }
   private travel(to: Pose, time: number, land: () => void): Promise<void> {
     const from = this.pose(); while (to.yaw - from.yaw > Math.PI) from.yaw += 2 * Math.PI; while (to.yaw - from.yaw < -Math.PI) from.yaw -= 2 * Math.PI;
     this.endGuide(); this.walkTo = undefined; this.vel = { x: 0, z: 0, yaw: 0, pitch: 0, zoom: 0 }; const flat = Math.hypot(to.x - from.x, to.z - from.z), lift = Math.max(0, Math.min(flat * 0.22, 900) - Math.max(from.y, to.y) * 0.5);
