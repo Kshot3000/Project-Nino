@@ -1,5 +1,5 @@
 // Builds the website around the 3D explorer. Run "npm run site"; the result is in dist-site/.
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createServer } from 'vite';
 import * as C from './content.mjs';
@@ -31,6 +31,17 @@ const hoods = order.map((id, k) => {
 });
 const homes = hoods.flatMap((h) => h.homes), records = hoods.flatMap((h) => h.rec);
 mkdirSync(`${out}/data`); writeFileSync(`${out}/data/records.json`, JSON.stringify({ hoods: hoods.map((h) => [h.id, h.name, h.town]), towns: Object.entries(C.towns).map(([id, t]) => [id, t.name]), homes: records }));
+
+
+// ---- What the voice guide knows
+const townId = (t) => t.toLowerCase().replace(/ /g, '-');
+writeFileSync(`${out}/data/guide.json`, JSON.stringify({
+  agent: { name: A.name, first: A.first, phone: A.phone }, asOf: C.market.asOf,
+  towns: C.market.towns.map((t) => ({ id: townId(t.name), name: t.name, median: t.median, sales: t.sales, schools: C.towns[townId(t.name)].parts.find(([k]) => k === 'Schools')?.[1] })),
+  hoods: hoods.map((h) => ({ id: h.id, name: h.name, town: townId(h.town), about: h.about, median: h.sold.length >= 5 ? h.median : 0, sold: h.sold.length, latest: h.sold.slice(0, 3).map((s) => [s.street, s.when, s.price]) })),
+  homes: homes.map((h) => ({ id: h.id, i: h.i, hood: h.hood, town: townId(h.town), street: h.street, price: h.price, beds: h.beds, baths: h.baths, sqft: h.sqft, year: h.year, near: h.near, text: h.story.text, img: `../img/homes/${h.id}.webp` })),
+}));
+copyFileSync('shared/ask.js', `${out}/assets/ask.js`);
 
 // ---- Building blocks
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), fill = (s) => esc(s.replaceAll('{first}', A.first));
@@ -78,7 +89,7 @@ ${opt.bare ? '' : `<footer><div class="in"><div class="who">${face(r)}<div><b>${
 <p>Equal Housing Opportunity. Homes marked “Sample listing” are invented and not for sale. Sale records: Cook County Assessor. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, <a href="https://docs.overturemaps.org/attribution/">Overture Maps</a>.</p></div></footer>`}
 ${opt.plain ? '' : `<nav class="bar" aria-label="Quick links"><a href="${r}search-homes.html">Homes</a><a href="${r}living-neighborhood.html">3D view</a><a href="${r}home-value.html">My home</a><a href="tel:${tel}">Call</a></nav>`}
 <dialog id="ask" aria-labelledby="ask-h"><div class="dtop"><h2 id="ask-h">Contact ${esc(A.first)}</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>${contactForm('d')}<p class="note">Or call <a href="tel:${tel}">${A.phone}</a>.</p></dialog>
-<script src="${r}assets/site.js" defer></script>${opt.pitch ? `<script src="${r}assets/value.js" defer></script><script src="${r}assets/pitch.js" defer></script>` : ''}
+<script src="${r}assets/site.js" defer></script>${opt.plain ? '' : `<script type="module" src="${r}assets/voice.js"></script>`}${opt.pitch ? `<script src="${r}assets/value.js" defer></script><script src="${r}assets/pitch.js" defer></script>` : ''}
 </body>
 </html>
 `);
@@ -92,6 +103,17 @@ const askBand = (h, p, about, r) => band(`<div class="askrow">${face(r, 'big')}<
 // Leaves out pages that are empty on the live site, and one that is an instruction to the realtor
 const full = existsSync('site/articles.json') ? read('site/articles.json').filter((a) => a.blocks.length && !/Google Review Campaign/.test(a.title)).map((a) => ({ ...a, title: a.title.replace(` — With ${A.name}`, '') })) : null;
 const arts = full ? full.map((a) => ({ date: a.date, title: a.title, lead: a.lead, href: `articles/${a.slug}.html` })) : C.articles.map(([date, title, s]) => ({ date, title, href: `${S.liveSite}/articles/${s}` }));
+// Every titled part of an article, cut to a few sentences the voice guide can say
+{
+  const cut = (t) => { let o = ''; for (const x of t.match(/[^.!?]+(?:[.!?](?=[\w])[^.!?]*)*[.!?]+["”’)]*\s*/g) ?? [t]) { if (o && (o + x).length > 360) break; o += x; } return o.trim(); };
+  const text = (b) => (Array.isArray(b[1]) ? '' : String(b[1])), parts = [];
+  for (const a of full ?? []) a.blocks.forEach((b, i) => { const n = a.blocks[i + 1]; if (/^h/.test(b[0]) && n?.[0] === 'p' && text(n).length > 60 && !/testimonial|review|about michael|contact|call to action|disclaimer/i.test(text(b))) parts.push([text(b).replace(/^Q: ?/, ''), cut(text(n).replace(/^A: ?/, '')), `articles/${a.slug}.html`]); });
+  // Left out: schools and who an area suits (fair housing), and a wrong legal claim in one article (Illinois sellers aren't required to have a lawyer)
+  const skip = /school|fremd|\bsafe\b|safest|crime|famil(y|ies)|demographic|requires legal representation/i; for (let i = parts.length; i--;) if (skip.test(parts[i][0] + parts[i][1])) parts.splice(i, 1);
+  for (const h of hoods) parts.push([`Buying in ${h.name}`, h.buy, `neighborhoods/${h.id}.html`]);
+  for (const [g, at] of [[C.buy, 'buy.html'], [C.sell, 'sell.html']]) for (const [q, t] of [...g.faq, ...g.steps]) parts.push([q, t.replaceAll('{first}', A.first), at]);
+  writeFileSync(`${out}/data/guide-answers.json`, JSON.stringify([...C.faq.flatMap(([, l]) => l.map(([q, t]) => [q, t.replaceAll('{first}', A.first), 'resources-faq.html'])), ...parts])); console.log(parts.length, 'passages for the guide');
+}
 const artList = (list, r) => `<ul class="arts">${list.map((a) => `<li><a href="${a.href.startsWith('http') ? '' : r}${a.href}"><time datetime="${a.date}">${day(a.date)}</time><b>${esc(a.title)}</b></a></li>`).join('')}</ul>`;
 
 // ---- Pages
@@ -182,7 +204,7 @@ ${askBand('Reach Michael directly'.replace('Michael', A.first), 'By phone, text 
 page('client-stories.html', 'Client stories', `What clients say about working with ${A.name}.`, (r) => `${band(`<h1>Client stories</h1><p class="lead">In their own words. ${A.first} averages 5.0 across 16 <a href="${A.reviews}">Google reviews</a>.</p><div class="quotes all">${C.stories.map(quote).join('')}</div>`)}${askBand('Tell us what you’re planning', 'Buying, selling or only curious.', '', r)}`, { nav: 'about.html' });
 page('resources-faq.html', 'Questions and answers', 'Plain answers about prices, buying and selling in Palatine and nearby towns.', (r) => `${band(`<h1>Questions and answers</h1><p class="lead">General information, not legal, tax or lending advice.</p>${C.faq.map(([g, list]) => `<h2>${g}</h2><div class="qa">${list.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${fill(a)}</p></details>`).join('')}</div>`).join('')}`)}${askBand('Still wondering?', `Ask ${A.first} anything about the area.`, '', r)}`, { nav: 'market-intelligence.html' });
 page('contact.html', 'Contact', `Call, text or write to ${A.name}.`, () => band(`<div class="split even"><div><h1>Contact ${A.first}</h1><dl class="reach"><div><dt>Call or text</dt><dd><a href="tel:${tel}">${A.phone}</a></dd></div><div><dt>Email</dt><dd><a href="mailto:${A.email}">${A.email}</a></dd></div><div><dt>Office</dt><dd><a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(A.office)}">${esc(A.office)}</a></dd></div></dl></div><div class="box">${contactForm('c')}</div></div>`));
-page('privacy.html', 'Privacy and disclosures', 'How this site handles your information, and required real estate disclosures.', () => band(`<article class="prose"><h1>Privacy and disclosures</h1><h2>Equal Housing Opportunity</h2><p>${esc(A.name)} is committed to Fair Housing principles and does not discriminate on the basis of race, color, religion, sex, handicap, familial status or national origin.</p><h2>Your information</h2><p>This site has no accounts and doesn’t track you. The contact form writes a message in your own email or messages app, so nothing reaches ${A.first} until you send it. What you send is used only to answer you and is not sold. Homes you save stay in this browser. To have your information removed, write to <a href="mailto:${A.email}">${A.email}</a> or call ${A.phone}. Fonts are loaded from Google.</p><h2>Listings</h2><p>Homes marked “Sample listing” are invented to show how the site works. Their prices, rooms, descriptions and open houses are not real, and the homes are not for sale.</p><h2>Sale records and house facts</h2><p>These come from the Cook County Assessor’s public data. They can be late, incomplete or wrong. Nothing here is an appraisal.</p><h2>General information only</h2><p>Guides and market information are general education, not legal, tax, lending or inspection advice. Speak with a licensed professional about your own transaction.</p><h2>Brokerage</h2><p>${esc(A.name)}, ${esc(A.brokerage)}. ${esc(A.office)}.</p></article>`));
+page('privacy.html', 'Privacy and disclosures', 'How this site handles your information, and required real estate disclosures.', () => band(`<article class="prose"><h1>Privacy and disclosures</h1><h2>Equal Housing Opportunity</h2><p>${esc(A.name)} is committed to Fair Housing principles and does not discriminate on the basis of race, color, religion, sex, handicap, familial status or national origin.</p><h2>Your information</h2><p>This site has no accounts and doesn’t track you. The contact form writes a message in your own email or messages app, so nothing reaches ${A.first} until you send it. What you send is used only to answer you and is not sold. Homes you save stay in this browser. To have your information removed, write to <a href="mailto:${A.email}">${A.email}</a> or call ${A.phone}. Fonts are loaded from Google.</p><h2>Voice guide</h2><p>The guide is automated and answers from this site’s own data. It listens only after you tap the microphone. Your browser may send that sound to its maker, such as Google or Apple, to turn it into text, under that company’s privacy terms. This site doesn’t receive or keep it. What you ask is kept in the open tab and is gone when you close it.</p><h2>Listings</h2><p>Homes marked “Sample listing” are invented to show how the site works. Their prices, rooms, descriptions and open houses are not real, and the homes are not for sale.</p><h2>Sale records and house facts</h2><p>These come from the Cook County Assessor’s public data. They can be late, incomplete or wrong. Nothing here is an appraisal.</p><h2>General information only</h2><p>Guides and market information are general education, not legal, tax, lending or inspection advice. Speak with a licensed professional about your own transaction.</p><h2>Brokerage</h2><p>${esc(A.name)}, ${esc(A.brokerage)}. ${esc(A.office)}.</p></article>`));
 
 // ---- Listing pitch: a tool for the realtor, and the page it makes for one seller
 page('listing-pitch.html', 'Listing pitch', `Type an address and get a page that shows the seller how ${A.first} would sell the home.`, (r) => `

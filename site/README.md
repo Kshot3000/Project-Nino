@@ -14,3 +14,11 @@
 ## Check it
 
 Serve `dist-site/` and run `node site/tools/check.mjs <address>/`. It looks for broken links, script errors and pages that scroll sideways on phone and desktop.
+
+## The voice guide
+
+`assets/voice.js` puts a Talk button on every page. It listens with the browser's own speech recognition after a tap, and answers from `data/guide.json`, `data/records.json` and `data/guide-answers.json`, which the build writes. To use it on another site, see the settings at the top of the file. `shared/ask.js` turns requests into commands; add phrases it misreads to `shared/ask.test.mjs`. The guide never says who an area suits, calls it safe, or rates a school, because fair housing rules don't allow it.
+
+## The listing pitch
+
+`listing-pitch.html` makes a link to a seller's page. Everything about that seller is in the part of the link after `#`, so nothing is stored. `node site/tools/backtest.mjs` checks the price method against real past sales.

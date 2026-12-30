@@ -77,6 +77,7 @@ dialog{border:0;border-radius:16px;padding:24px;width:min(560px,calc(100vw - 24p
 #report:empty{display:none}.report{display:grid;gap:26px;border-top:6px solid var(--sign);padding-top:26px}.report .cmp{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,4vw,56px);align-items:start}.report .cmp>*{display:grid;gap:14px}.range{font-weight:800;font-size:clamp(32px,4.4vw,50px);line-height:1.05;letter-spacing:-.02em}
 
 body>footer{background:var(--deep);color:#fff;padding:clamp(36px,5vw,64px) max(5vw,16px)}body>footer a{color:#fff}body>footer .in{display:grid;grid-template-columns:1fr 1.5fr;gap:32px 60px}.who{display:flex;gap:18px}.who>div{display:grid;align-content:start}.who b{font-size:20px}.who a{padding:7px 0 0}body>footer nav{columns:3 150px}body>footer nav a{display:block;padding:8px 0 5px;text-decoration:none}body>footer nav a:hover{text-decoration:underline}body>footer p{grid-column:1/-1;max-width:none;font-size:15px;opacity:.9}
+:root{--guide-lift:0px}
 .bar{display:none}
 .full3d{height:100dvh;display:flex;flex-direction:column;overflow:hidden}.full3d main{flex:1;display:flex}.full3d iframe{border:0;width:100%;height:100%}
 
@@ -89,7 +90,7 @@ body>footer{background:var(--deep);color:#fff;padding:clamp(36px,5vw,64px) max(5
 
 
 @media(max-width:1180px){.wide{display:none}.menu{display:block}.call{order:3}}
-@media(max-width:820px){body{font-size:16.5px;padding-bottom:62px}.call{display:none}.top{padding-block:8px}.logo{font-size:17px}
+@media(max-width:820px){:root{--guide-lift:64px}body{font-size:16.5px;padding-bottom:62px}.call{display:none}.top{padding-block:8px}.logo{font-size:17px}
 .split,.split.agent,.townrow,.detail,.report .cmp,body>footer .in{grid-template-columns:1fr}.filters{grid-template-columns:1fr 1fr}.stage{aspect-ratio:1;max-height:74svh}.detail{margin-top:4px}
 .row{grid-template-columns:1fr;gap:0}.arts a{grid-template-columns:1fr}.askrow{align-items:start}.face.big{width:76px;height:76px;font-size:26px}
 .bar{position:fixed;inset:auto 0 0;z-index:9;display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}.bar a{color:var(--ink);text-decoration:none;font-weight:700;font-size:15px;text-align:center;padding:20px 4px 15px}.bar a:last-child{background:var(--sale);color:#fff}
