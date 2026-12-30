@@ -16,7 +16,7 @@ Notes:
 - `COLOR_0` holds baked shade (darker inside the crown). Keep `vertexColors` on.
 - Leaf normals point out of the crown. Card fronts face outwards, but three.js flips normals on back faces of double-sided materials. Removing that flip for leaves makes the crown softer.
 - The left half of the leaf texture is for near cards, the right half is a looser clump for far ones.
-- The origin is at the base of the trunk. Triangles, near / far: maple 7522 / 486, oak 7472 / 482, honey locust 6784 / 436, spruce 5004 / 360, ornamental 6756 / 430, shrub 952 / 88.
+- The origin is at the base of the trunk. Triangles, near / far: maple 11899 / 486, oak 11899 / 482, honey locust 11899 / 436, spruce 5004 / 360, ornamental 6756 / 430, shrub 952 / 88.
 
 Rebuild: `blender -b --factory-startup --python tools/models/leaves.py -- maple` (one run for each of bark, maple, oak, locust, spruce, ornamental, shrub), then `... tools/models/trees.py -- maple oak honey_locust spruce ornamental shrub`.
 
@@ -43,6 +43,46 @@ leaf.onBeforeCompile = (s) => {
 
 `door_simple`, `door_glazed`, `door_sidelight`, `door_grand`, `garage_single`, `garage_double`, `column_round`, `column_square`, `lantern`. Origin at the bottom middle on the wall surface, and all of it lies in front of the wall, so no hole is needed. Material names: `trim`, `door`, `garage`, `glass`, `brass`, `metal`, `shutter`, `concrete`, `lamp`. The doorway is 0.95 m wide in the simple and glazed doors, 1.58 m in `door_sidelight`, 1.75 m in `door_grand`; garage doors are 2.60 and 4.88 m. Columns are 2.6 m high and can be scaled in Y.
 
+### Windows
+
+Same rules as the other parts: origin at the bottom middle of the opening on the wall surface, facing +Z, all of it in front of the wall, no hole needed. Material names: `trim` (tint it), `glass` (transparent), `detail` (curtains, blinds, dark room behind). The glass sits 3 to 6 cm behind the casing.
+
+| file | opening, m | overall, m | triangles |
+| --- | --- | --- | --- |
+| `window_hung` (blinds) | 0.90 x 1.45 | 1.14 x 1.69 | 872 |
+| `window_hung_drapes` | 0.90 x 1.45 | 1.16 x 1.74 | 998 |
+| `window_hung_small` | 0.70 x 1.05 | 0.94 x 1.29 | 856 |
+| `window_pair` | 1.82 x 1.45 | 2.08 x 1.74 | 1732 |
+| `window_bay` | 2.60 x 1.55 | 2.89 x 2.85, 0.75 deep | 3094 |
+
+The bay starts 0.74 m below its origin (panelled apron) and has its own small roof. Put its origin about 0.8 m or more above the ground.
+
+Rebuild: `... tools/models/windows.py`
+
+## street/
+
+Origin on the ground, front facing +Z, metres. `COLOR_0` carries the colours, so keep `vertexColors` on. Up to four draw calls for each piece. Tintable materials: `paint` (bin, hydrant body, mailbox, chair, umbrella, bike frame, picket fence) and `wood` (privacy fence, utility pole). The tint multiplies the colour that is already there.
+
+| file | size, m | triangles | notes |
+| --- | --- | --- | --- |
+| `hedge` | 2.0 long, 1.3 high | 1896 | repeat every 2.0 m along X; `leaf` is alpha-tested |
+| `fence_privacy` | 2.4 long, 1.8 high | 316 | post at x -1.2, repeat every 2.4 m, end the run with `fence_post` |
+| `fence_post` | 1.88 high | 88 | origin at the post |
+| `fence_gate` | 1.2 between post middles | 524 | brings both posts |
+| `fence_picket` | 2.4 long, 1.0 high | 432 | post at x -1.2, repeat every 2.4 m |
+| `trash_bin` | 1.06 high | 1002 | wheels at the back |
+| `hydrant` | 0.74 high | 1536 | |
+| `utility_pole` | 10.6 high | 1120 | wire points at x -1.08, -0.55, 0.55, 1.08, y 10.13, z 0.135 |
+| `street_light` | 8.8 high | 1010 | arm reaches 2.3 m towards +Z; `lamp` can glow at night |
+| `mailbox` | 1.22 high | 260 | door faces +Z, towards the street |
+| `porch_chair` | 1.0 high | 924 | |
+| `patio_set` | 2.7 across, 2.6 high | 4900 | table, umbrella, four chairs |
+| `basketball_hoop` | rim at 3.05 | 1212 | hoop faces +Z |
+| `kids_bike` | 1.4 long | 2460 | lies on its side on the grass |
+| `flower_bed` | 2.0 long, 0.8 deep | 2844 | `leaf` is alpha-tested |
+
+All original work, no downloads. Rebuild: `... tools/models/street.py` (add `-- hedge mailbox` for single pieces).
+
 ## rooms/
 
 Furnished example rooms with the light baked into the textures. They are illustrations, not pictures of any listed home. `<room>.glb` has 4096 px textures, `<room>_m.glb` 2048 px for phones.
@@ -50,4 +90,4 @@ Furnished example rooms with the light baked into the textures. They are illustr
 - Materials are unlit and the tone mapping is already in the picture. Set `material.toneMapped = false` on them, and add no lights and no tone mapping pass.
 - The empty node `view` sits at the best starting point at eye height and looks along its -Z, so a camera can copy its world position and rotation.
 - Nodes: `<room>_a` and `<room>_b` (the room), `outside` (the garden picture behind the windows).
-- Three draw calls and about 80,000 triangles.
+- Three draw calls. Triangles: `living_kitchen` 80,000, `dining` 45,000, `bedroom` 40,000, `bathroom` 16,000.

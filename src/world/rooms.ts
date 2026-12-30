@@ -8,6 +8,8 @@ export const STOPS: Stop[] = [
   { name: 'Living room', file: 'living_kitchen', line: 'Oak floors, a fireplace and light from two sides' },
   { name: 'Kitchen', file: 'living_kitchen', line: 'An island with stools, stone counters and room to cook', x: -0.4, z: 0.9, yaw: -0.95 },
   { name: 'Dining room', file: 'dining', line: 'Space for the whole family, just off the kitchen' },
+  { name: 'Bedroom', file: 'bedroom', line: 'A quiet room with space for a king bed' },
+  { name: 'Bathroom', file: 'bathroom', line: 'A soaking tub, a walk-in shower and a marble counter' },
 ];
 export interface Pose { x: number; z: number; yaw: number; pitch: number }
 
