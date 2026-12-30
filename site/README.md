@@ -7,7 +7,7 @@
 1. `settings.json`: name, photo, phone, email, brokerage, color, headline, figures and awards. The explorer takes its details from here too.
 2. `public/img/agent.jpg`: a square photo.
 3. `content.mjs`: town and neighborhood guides, client stories, questions and market figures.
-4. For a new area, add neighborhoods to `tools/places.json` (see the main README), then take new pictures with `site/tools/capture.mjs` and `site/tools/pictures.py`.
+4. For a new area, add neighborhoods to `tools/places.json` (see the main README), then take new pictures: `site/tools/capture.mjs` for each place, `site/tools/capture-block.mjs` for the street headers (now arlington-heights:2 mount-prospect:5 dawngate:1 downtown-palatine:7 winston-park:1 reseda:0 plum-grove-estates:0 rolling-meadows:0), then `site/tools/pictures.py`.
 
 `"preview": true` shows the yellow preview line and asks search engines not to list the site. `agent.leads` can hold an address that receives inquiries as JSON; without it, the contact form opens the visitor's own email or messages app.
 
