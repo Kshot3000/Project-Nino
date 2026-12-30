@@ -24,7 +24,7 @@ sc.cycles.max_bounces, sc.cycles.diffuse_bounces = 12, 10
 sc.cycles.sample_clamp_indirect = 8
 
 
-def outside(strength):
+def outside(strength, lid=False):
     """The picture of the street and gardens round the house."""
     m = bpy.data.materials.new('outside')
     m.use_nodes = True
@@ -51,6 +51,11 @@ def outside(strength):
         f = bm.faces.new((lo[j], lo[i], mid))
         for l, u in zip(f.loops, (.1, .12, .11)):
             l[uv].uv = (u, .03)
+    if lid:                                                        # sky overhead, for views up through a window; left out of the bake, where it would block the sun
+        top = bm.verts.new((-2.5, 0, z1 + 14))
+        for i in range(n):
+            for l in bm.faces.new((hi[i], hi[(i + 1) % n], top)).loops:
+                l[uv].uv = (.17, .995)
     me = bpy.data.meshes.new('outside')
     bm.to_mesh(me)
     me.materials.append(m)
@@ -79,7 +84,7 @@ if a[0] == 'check':
     print('RESULT', json.dumps({k: sum(len(p.vertices) - 2 for o in i['objs'] for p in o.data.polygons) for k, i in info.items()}), len(w['blocks']), 'blocks')
     sys.exit()
 if a[0] == 'outside':
-    o = outside(1)
+    o = outside(1, True)
     nt = o.data.materials[0].node_tree
     t, e = nt.nodes['Image Texture'], nt.nodes.new('ShaderNodeBackground')
     nt.links.new(t.outputs[0], e.inputs[0])

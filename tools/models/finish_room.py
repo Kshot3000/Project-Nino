@@ -7,6 +7,8 @@ import bpy, bmesh
 import numpy as np
 import fill
 from mathutils.bvhtree import BVHTree
+from io_scene_gltf2.io.exp import meshopt
+meshopt.EXP_FILTER_BITS = 17                 # the exporter keeps 12 bits: 2 to 4 mm at the size of a room, enough to open cracks
 OUT = os.path.join(HERE, 'out', 'rooms')
 name = sys.argv[sys.argv.index('--') + 1]
 sc = bpy.context.scene
@@ -70,7 +72,7 @@ def develop(raw, px, png):
     # black gaps would darken the edge of every piece in the denoiser, so they get a soft fill first
     im, al = (store(fill.rest(read(p, px), cover), r + e) for p, e in ((raw, '_in.exr'), (r + '_alb.exr', '_inalb.exr')))
     pass_(im, al, px, r + '_dn.exr', True)
-    q = fill.clean(read(r + '_dn.exr', px), cover, seen, int(k['gap']))
+    q = fill.clean(read(r + '_dn.exr', px), cover, seen, int(k['gap']), albedo=read(r + '_inalb.exr', px))
     if r.endswith('_door'):                          # its outer face stands in full daylight: bring that down to what the hall is exposed for
         w = np.array([.2126, .7152, .0722], 'f')
         e = (q @ w) / np.maximum(read(r + '_inalb.exr', px) @ w, .01)
@@ -123,7 +125,55 @@ def lift(me):
     return n
 
 
+def underside(me):
+    """The skirting board above the stairwell is seen from below: gives it the underside it was built without."""
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    uv, n = bm.loops.layers.uv['bake'], 0
+    for f in list(bm.faces):
+        c = [v.co for v in f.verts]
+        y, z = [q.y for q in c], [q.z for q in c]
+        if f.normal.x < -.9 and 1.92 < c[0].x < 1.93 and max(y) - min(y) > 3 and abs(min(z) - 3.04) < .001 and max(z) < 3.1:
+            lo = sorted((l for l in f.loops if l.vert.co.z < 3.041), key=lambda l: l.vert.co.y)
+            a, b = lo[0], lo[-1]
+            p = [(a.vert.co.x, a.vert.co.y, 3.0385), (b.vert.co.x, b.vert.co.y, 3.0385), (1.951, b.vert.co.y, 3.0385), (1.951, a.vert.co.y, 3.0385)]
+            for l, q in zip(bm.faces.new([bm.verts.new(v) for v in p]).loops, (a, b, b, a)):
+                l[uv].uv = q[uv].uv
+            n += 1
+    bm.to_mesh(me)
+    bm.free()
+    return n
+
+
+def backing(me):
+    """Rounding of the saved positions leaves hairline cracks beside the linings of doors and windows. A slightly wider
+    copy 1.5 mm behind each lining closes them."""
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    uv, n = bm.loops.layers.uv['bake'], 0
+    for f in list(bm.faces):
+        if len(f.verts) != 4 or any(len(v.link_faces) > 1 for v in f.verts):
+            continue
+        c = [v.co.copy() for v in f.verts]
+        for i in (0, 1):                                   # the short side runs through the wall, 12 cm deep
+            d = c[i + 1] - c[i]
+            if abs(d.length - .12) < .0005 and abs(d.z) < .001 and (c[(i + 2) % 4] - c[i + 1]).length > .5:
+                d = d.normalized() * .008
+                m = f.calc_center_median()
+                q = bm.faces.new([bm.verts.new(v + (d if (v - m).dot(d) > 0 else -d) - f.normal * .0015) for v in c])
+                for l, k in zip(q.loops, f.loops):
+                    l[uv].uv = k[uv].uv
+                n += 1
+                break
+    bm.to_mesh(me)
+    bm.free()
+    return n
+
+
+if name == 'upstairs_hall':
+    print('RESULT underside', [underside(o.data) for o in meshes])
 print('RESULT lifted', [lift(o.data) for o in meshes])
+print('RESULT backing', [backing(o.data) for o in meshes])
 for o, png in zip(meshes, pngs):
     me = o.data
     o.hide_render = False
