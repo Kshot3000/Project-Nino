@@ -28,11 +28,11 @@ const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(r.stat
 const load = once(async () => { const d = await json(S.data); d.home = Object.fromEntries(d.homes.map((x) => [x.id, x])); d.places = [...d.hoods, ...d.towns].map((p) => [p.id, p.name]); d.town = Object.fromEntries(d.towns.map((t) => [t.id, t])); d.hood = Object.fromEntries(d.hoods.map((t) => [t.id, t])); return d; }), records = once(() => json(S.records)), answers = once(() => json(S.answers));
 
 // ---- The 3D view, when this page has it
-const frame = () => document.querySelector(S.frame); let bridge = false, turn = 0, here = ''; const waiting = new Map();
+const frame = () => document.querySelector(S.frame); let bridge = false, turn = 0, here = '', inRoom = false; const waiting = new Map();
 addEventListener('message', (e) => {
   const f = frame(), m = e.data; if (e.origin !== location.origin || !f || e.source !== f.contentWindow || !m) return;
   if (m.type === 'nino:did') { bridge = true; waiting.get(m.id)?.(m); }
-  if (m.type === 'nino:did' || m.type === 'nino:at') { bridge = true; const place = m.place; if (place) here = place; if (m.home?.index != null && place) mem.home = { id: `${place}-${m.home.index}` }; else if (m.home?.address) mem.home = { address: m.home.address }; else if (m.type === 'nino:at' && !m.home) mem.home = null; keep(); }
+  if (m.type === 'nino:did' || m.type === 'nino:at') { bridge = true; inRoom = !!m.room; const place = m.place; if (place) here = place; if (m.home?.index != null && place) mem.home = { id: `${place}-${m.home.index}` }; else if (m.home?.address) mem.home = { address: m.home.address }; else if (m.type === 'nino:at' && !m.home) mem.home = null; keep(); }
 });
 const drive = (cmd, wait = bridge ? 8000 : 15000) => new Promise((done) => { const f = frame(); if (!f?.contentWindow) { done(null); return; } const id = ++turn, t = setTimeout(() => { waiting.delete(id); done(null); }, wait); waiting.set(id, (m) => { clearTimeout(t); waiting.delete(id); done(m); }); f.contentWindow.postMessage({ type: 'nino:do', id, ...cmd }, location.origin); });
 
@@ -138,7 +138,9 @@ async function step(d, by) {
 }
 async function enter(d, cmd) {
   // No home is open yet: open the one meant, by searching for exactly that one, then go in
-  let r = await drive(cmd);
+  // Going to another room walks there, up the stairs if need be, so give a home that is already open time to answer
+  if (inRoom && cmd.room) status(`Walking to the ${{ living: 'living room', dining: 'dining room' }[cmd.room] ?? cmd.room}`);
+  let r = await drive(cmd, bridge && mem.home ? 45000 : undefined); if (inRoom) status('');
   if (r && !r.ok && !r.home) {
     const n = location.search.match(/[?&]home=(\d+)/)?.[1], x = d.home[`${here}-${n}`] ?? current(d) ?? d.home[mem.list[mem.at]] ?? matches(d, { where: here })[0];
     if (x && (await drive({ do: 'search', where: x.hood, min: x.price, max: x.price, beds: x.beds }, 25000))?.ok) r = await drive(cmd, 25000);
