@@ -28,6 +28,7 @@
 </header>
 <aside id="panel" aria-live="polite"></aside>
 <div id="dock">
+  <div id="cap" role="status" hidden></div>
   <p id="street" hidden></p>
   <div class="seg" id="modes" role="group" aria-label="How to move" hidden><button data-m="fly" aria-pressed="true">Fly</button><button data-m="walk" aria-pressed="false">Walk</button><button data-m="drive" aria-pressed="false">Drive</button></div>
   <div class="seg" id="rooms" role="group" aria-label="Rooms" hidden></div>
@@ -36,7 +37,7 @@
 <button id="go" hidden>Hold to walk</button>
 <div id="toast" role="status" hidden></div>
 <div id="tip" hidden></div>
-<footer>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, <a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener">Overture Maps</a></footer>
+<footer>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, <a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener">Overture Maps</a>. Home facts: Cook County</footer>
 <div id="load"><div><h2>The Living Neighborhood</h2><p id="loadtext">Loading the four towns</p><progress id="bar" max="1" value="0"></progress></div></div>
 <script type="module" src="/src/main.ts"></script>
 </body>

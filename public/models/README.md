@@ -19,3 +19,24 @@ Notes:
 - The origin is at the base of the trunk. Triangles, near / far: maple 7522 / 486, oak 7472 / 482, honey locust 6784 / 436, spruce 5004 / 360, ornamental 6756 / 430, shrub 952 / 88.
 
 Rebuild: `blender -b --factory-startup --python tools/models/leaves.py -- maple` (one run for each of bark, maple, oak, locust, spruce, ornamental, shrub), then `... tools/models/trees.py -- maple oak honey_locust spruce ornamental shrub`.
+
+## cars/
+
+`sedan`, `suv`, `minivan`, `pickup`: generic, no brand, about 7300 to 8000 triangles and 85 KB each. Origin on the ground in the middle of the car. Three materials, so three draw calls per car type when instanced:
+
+- `paint`: set `color` (or the instance colour) for the body colour. `COLOR_0` darkens it towards the street.
+- `glass`: transparent.
+- `detail`: tyres, wheels, lamps, seats and trim, coloured by `COLOR_0`.
+
+## parts/
+
+`door_simple`, `door_glazed`, `door_sidelight`, `door_grand`, `garage_single`, `garage_double`, `column_round`, `column_square`, `lantern`. Origin at the bottom middle on the wall surface, and all of it lies in front of the wall, so no hole is needed. Material names: `trim`, `door`, `garage`, `glass`, `brass`, `metal`, `shutter`, `concrete`, `lamp`. The doorway is 0.95 m wide in the simple and glazed doors, 1.58 m in `door_sidelight`, 1.75 m in `door_grand`; garage doors are 2.60 and 4.88 m. Columns are 2.6 m high and can be scaled in Y.
+
+## rooms/
+
+Furnished example rooms with the light baked into the textures. They are illustrations, not pictures of any listed home. `<room>.glb` has 4096 px textures, `<room>_m.glb` 2048 px for phones.
+
+- Materials are unlit and the tone mapping is already in the picture. Set `material.toneMapped = false` on them, and add no lights and no tone mapping pass.
+- The empty node `view` sits at the best starting point at eye height and looks along its -Z, so a camera can copy its world position and rotation.
+- Nodes: `<room>_a` and `<room>_b` (the room), `outside` (the garden picture behind the windows).
+- Three draw calls and about 80,000 triangles.

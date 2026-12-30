@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Building, Quality, Rect } from '../types';
 import { clamp, pick, rng } from '../util';
 import { Batch, rgb, type V3 } from './batch';
+import type { Prop } from './props';
 import type { Materials } from './materials';
 
 const SIDING = ['#f4f1ea', '#e9e2d3', '#cfd6d8', '#a9b7bf', '#b9c2ae', '#d9cbb2', '#8d9ba3', '#f0ead8', '#c8b79c', '#75838c'].map(rgb);
@@ -84,11 +85,19 @@ function roofOf(k: Kit, w: Wing, wall: Batch, col: V3, wallCol: V3, over: number
   else k.roof.box(...(X ? [a0, top + lip - 0.03, vm - 0.14, a1, top + lip + 0.05, vm + 0.14] : [vm - 0.14, top + lip - 0.03, a0, vm + 0.14, top + lip + 0.05, a1]) as [number, number, number, number, number, number], col);
 }
 
-function house(k: Kit, b: Building, seed: number, older: boolean, lite: boolean, shrubs: Shrub[]) {
+/** Notes where a detailed door goes. The flat one behind it is what you see from far away. */
+function hang(doors: Prop[], b: Building, kind: string, u: number, y: number, v: number, w: number, c: V3) {
+  const s = Math.sin(b.r), k = Math.cos(b.r), z = v + 0.055; doors.push({ kind, x: b.x + u * k + z * s, y, z: b.z - u * s + z * k, a: b.r, w, color: new THREE.Color(...c) });
+}
+const GARAGE = (w: number): [string, number] => (w > 3.9 ? ['garage_double', w / 4.88] : ['garage_single', w / 2.6]);
+
+function house(k: Kit, b: Building, seed: number, older: boolean, lite: boolean, shrubs: Shrub[], doors: Prop[]) {
   const r = rng(seed), rects = b.w!, areas = rects.map((w) => (w[2] - w[0]) * (w[3] - w[1])), main = areas.indexOf(Math.max(...areas));
   const apt = b.k === 'm', two = apt || b.h > 5.7, floors = apt ? clamp(Math.round((b.h - 1.5) / 3), 2, 4) : two ? 2 : 1;
   const base = 0.4, storey = 2.75, eaveFull = base + floors * storey;
-  const allBrick = r() < (apt ? 0.75 : two ? 0.18 : 0.42), half = !allBrick && r() < (older ? 0.15 : 0.5);
+  // The county records what each house is built of. Where it doesn't say, guess from the neighborhood.
+  const guess = r() < (apt ? 0.75 : two ? 0.18 : 0.42), mix = r() < (older ? 0.15 : 0.5), walls = b.f?.wall;
+  const allBrick = walls ? walls === 'Masonry' : guess, half = !allBrick && (walls ? walls === 'Frame + Masonry' : mix);
   const siding = pick(r, SIDING), brick = pick(r, BRICK), roof = pick(r, ROOF), door = pick(r, DOOR);
   const frame = r() < 0.85 ? WHITE : CREAM, shutter = two && r() < 0.5 && !apt ? pick(r, SHUTTER) : undefined, hipHouse = apt ? r() < 0.6 : r() < (older ? 0.22 : 0.45);
   const over = apt ? 0.5 : 0.42, wallB = allBrick ? k.brick : k.wall, wallC = allBrick ? brick : siding;
@@ -104,7 +113,9 @@ function house(k: Kit, b: Building, seed: number, older: boolean, lite: boolean,
   });
 
   const covered = (x: number, z: number, y: number, self: number) => list.some((o, j) => j !== self && y < o.eave && inside(o.r, x, z));
-  const [dx, dz] = b.d ?? [0, 1e9];
+  const [dx, dz] = b.d ?? [0, 1e9], r2 = rng(seed + 1), face0 = rects.find((q) => Math.abs(q[3] - dz) < 0.1), byGarage = b.g && Math.abs(b.g[1] - dz) < 0.2 ? Math.abs(b.g[0] - dx) - b.g[2] / 2 : 9;
+  // Which front door fits: the wide ones need clear wall on both sides
+  const room = Math.min(byGarage, face0 ? Math.min(dx - face0[0], face0[2] - dx) : 0), dr = r2(), entry = two && !apt && !older && room > 1.6 && dr < 0.3 ? 'door_grand' : room > 1.3 && dr < 0.55 ? 'door_sidelight' : dr < 0.8 ? 'door_glazed' : 'door_simple', grand = entry === 'door_grand', clear = grand ? 1.95 : entry === 'door_sidelight' ? 1.6 : 1.35;
   list.forEach((w, i) => {
     for (const f of facesOf(w.r)) {
       const isFront = f.axis === 'x' && f.out > 0, n = nrm(f), split = half && isFront ? base + storey : 0;
@@ -126,7 +137,7 @@ function house(k: Kit, b: Building, seed: number, older: boolean, lite: boolean,
           if (covered(p[0], p[2], y + 1, i)) continue;
           if (side && r() < 0.3) continue;
           if (fl === 0 && isFront) {
-            if (Math.abs(f.at - dz) < 0.2 && Math.abs(u - dx) < 1.35 + (wide ? 0.6 : 0)) continue;
+            if (Math.abs(f.at - dz) < 0.2 && Math.abs(u - dx) < clear + (wide ? 0.6 : 0)) continue;
             if (b.g && Math.abs(f.at - b.g[1]) < 0.2 && Math.abs(u - b.g[0]) < b.g[2] / 2 + 0.8) continue;
           }
           windowOn(k, f, u, y, wide ? 2.2 : ww, wh, r(), frame, lite, wide || !isFront ? undefined : shutter);
@@ -151,11 +162,11 @@ function house(k: Kit, b: Building, seed: number, older: boolean, lite: boolean,
   // Front door, step and porch
   if (b.d) {
     const f: Face = { axis: 'x', at: dz, out: 1, a: dx - 1, b: dx + 1 }, front = rects.find((q) => Math.abs(q[3] - dz) < 0.1) ?? rects[main]!;
-    slab(k.trim, f, dx - 0.62, dx + 0.62, base, base + 2.28, 0, 0.05, frame, 'yz'); slab(k.trim, f, dx - 0.47, dx + 0.47, base, base + 2.1, 0, 0.075, door, 'yz');
-    for (const [a, c] of [[0.35, 0.95], [1.12, 1.92]] as const) for (const s of [-0.21, 0.21]) slab(k.trim, f, dx + s - 0.14, dx + s + 0.14, base + a, base + c, 0, 0.095, door, 'yz');
-    slab(k.metal(), f, dx + 0.34, dx + 0.4, base + 0.98, base + 1.06, 0, 0.14, rgb('#c9a24a'), 'z');
+    slab(k.trim, f, dx - 0.62, dx + 0.62, base, base + 2.28, 0, 0.05, frame, 'yz'); slab(k.trim, f, dx - 0.47, dx + 0.47, base, base + 2.1, 0, 0.06, door, 'yz'); hang(doors, b, entry, dx, base, dz, 1, door);
+    for (const [a, c] of [[0.35, 0.95], [1.12, 1.92]] as const) for (const s of [-0.21, 0.21]) slab(k.trim, f, dx + s - 0.14, dx + s + 0.14, base + a, base + c, 0, 0.065, door, 'yz');
+    slab(k.metal(), f, dx + 0.34, dx + 0.4, base + 0.98, base + 1.06, 0, 0.07, rgb('#c9a24a'), 'z');
     slab(k.glow, f, dx + 0.75, dx + 0.87, base + 1.75, base + 2.0, 0, 0.12, WHITE, 'z');
-    const porch = r() < (older ? 0.62 : 0.3), w0 = porch ? Math.max(front[0] + 0.1, dx - 3.2) : dx - 1, limit = b.g && Math.abs(b.g[1] - dz) < 0.2 ? (b.g[0] > dx ? b.g[0] - b.g[2] / 2 - 0.3 : front[2] - 0.1) : front[2] - 0.1;
+    const roofed = r() < (older ? 0.62 : 0.3), porch = roofed && !grand, w0 = porch ? Math.max(front[0] + 0.1, dx - 3.2) : dx - 1, limit = b.g && Math.abs(b.g[1] - dz) < 0.2 ? (b.g[0] > dx ? b.g[0] - b.g[2] / 2 - 0.3 : front[2] - 0.1) : front[2] - 0.1;
     const low = b.g && Math.abs(b.g[1] - dz) < 0.2 && b.g[0] < dx ? Math.max(w0, b.g[0] + b.g[2] / 2 + 0.3) : w0, w1 = porch ? Math.min(limit, dx + 3.2) : dx + 1, dep = porch ? 1.9 : 1.15;
     if (w1 - low > 1.6) {
       slab(k.trim, f, low, w1, -0.1, base - 0.04, 0, dep, STONE);
@@ -169,7 +180,7 @@ function house(k: Kit, b: Building, seed: number, older: boolean, lite: boolean,
         k.trim.face([a, c, [c[0], y + 0.1, c[2]], [a[0], y + 0.1, a[2]]], [0, 0, 1], frame);
         for (const s of [0, 1]) k.trim.face([s ? c : a, s ? e : g, pt(f, s ? w1 + o : low - o, y + 0.1, 0), pt(f, s ? w1 + o : low - o, y + 0.1, dep + o)], [s ? 1 : -1, 0, 0], frame);
         k.trim.face([pt(f, low - o, y + 0.1, 0), pt(f, w1 + o, y + 0.1, 0), pt(f, w1 + o, y + 0.1, dep + o), pt(f, low - o, y + 0.1, dep + o)], [0, -1, 0], frame);
-      } else if (r() < 0.6) slab(k.trim, f, dx - 0.95, dx + 0.95, base + 2.4, base + 2.56, 0, 0.95, frame, '');
+      } else if (r() < 0.6 && !grand) slab(k.trim, f, dx - 0.95, dx + 0.95, base + 2.4, base + 2.56, 0, 0.95, frame, '');
     }
     // Planting along the front of the house
     for (const q of rects) if (q[3] > dz - 3.4) for (let u = q[0] + 0.7; u < q[2] - 0.5; u += 1.05 + r() * 0.5) {
@@ -179,7 +190,7 @@ function house(k: Kit, b: Building, seed: number, older: boolean, lite: boolean,
       shrubs.push([b.x + u * c + z * s, b.z - u * s + z * c, 0.6 + r() * 0.5, r() < 0.28 ? 1 + Math.floor(r() * 3) : 0]);
     }
   }
-  if (b.g) garageDoor(k, { axis: 'x', at: b.g[1], out: 1, a: 0, b: 0 }, b.g[0], b.g[2], r() < 0.8 ? WHITE : door, frame, 0.02);
+  if (b.g) { const c = r() < 0.8 ? WHITE : door, [kind, w] = GARAGE(b.g[2]); garageDoor(k, { axis: 'x', at: b.g[1], out: 1, a: 0, b: 0 }, b.g[0], b.g[2], c, frame, 0.02); hang(doors, b, kind, b.g[0], 0.02, b.g[1], w, c); }
   if (r() < 0.5) {
     const m = list[main]!, x = m.r[0] + (m.r[2] - m.r[0]) * (r() < 0.5 ? 0.2 : 0.8), z = (m.r[1] + m.r[3]) / 2 - 0.8, top = m.eave + m.rise + 0.9;
     k.brick.box(x - 0.45, m.eave, z - 0.4, x + 0.45, top, z + 0.4, brick); k.trim.box(x - 0.52, top, z - 0.47, x + 0.52, top + 0.12, z + 0.47, STONE, '');
@@ -189,16 +200,16 @@ function house(k: Kit, b: Building, seed: number, older: boolean, lite: boolean,
 function garageDoor(k: Kit, f: Face, u: number, w: number, col: V3, frame: V3, y0: number) {
   const h = 2.25, a = u - w / 2, z = 'yz';
   slab(k.trim, f, a - 0.12, a + w + 0.12, y0, y0 + h + 0.14, 0, 0.04, frame, z);
-  for (let i = 0; i < 4; i++) slab(k.trim, f, a, a + w, y0 + (i * h) / 4 + 0.015, y0 + ((i + 1) * h) / 4 - 0.015, 0, 0.075, col, z);
-  const n = Math.max(2, Math.round(w / 0.75)); for (let i = 0; i < n; i++) slab(k.trim, f, a + (w * (i + 0.18)) / n, a + (w * (i + 0.82)) / n, y0 + h * 0.8, y0 + h * 0.93, 0, 0.085, DARK, z);
+  for (let i = 0; i < 4; i++) slab(k.trim, f, a, a + w, y0 + (i * h) / 4 + 0.015, y0 + ((i + 1) * h) / 4 - 0.015, 0, 0.06, col, z);
+  const n = Math.max(2, Math.round(w / 0.75)); for (let i = 0; i < n; i++) slab(k.trim, f, a + (w * (i + 0.18)) / n, a + (w * (i + 0.82)) / n, y0 + h * 0.8, y0 + h * 0.93, 0, 0.065, DARK, z);
 }
 
-function garage(k: Kit, b: Building, seed: number) {
+function garage(k: Kit, b: Building, seed: number, doors: Prop[]) {
   const r = rng(seed), q = b.w![0]!, w = q[2] - q[0], c = pick(r, SIDING), axis: Axis = r() < 0.6 ? 'z' : 'x', d = q[3] - q[1];
   for (const f of facesOf(q)) k.wall.face([pt(f, f.a, -0.2, 0), pt(f, f.b, -0.2, 0), pt(f, f.b, 2.6, 0), pt(f, f.a, 2.6, 0)], nrm(f), c);
   const s = axis === 'z' ? w : d;
   roofOf(k, { r: q, eave: 2.6, rise: s * 0.24, axis, hip: false }, k.wall, pick(r, ROOF), c, 0.3, WHITE);
-  if (w > 2.8) garageDoor(k, facesOf(q)[0]!, (q[0] + q[2]) / 2, Math.min(w - 0.7, 4.9), WHITE, WHITE, 0.02);
+  if (w > 2.8) { const f = facesOf(q)[0]!, gw = Math.min(w - 0.7, 4.9), [kind, sc] = GARAGE(gw), u = (q[0] + q[2]) / 2; garageDoor(k, f, u, gw, WHITE, WHITE, 0.02); if (f.axis === 'x' && f.out > 0) hang(doors, b, kind, u, 0.02, f.at, sc, WHITE); }
 }
 
 function church(k: Kit, b: Building, seed: number) {
@@ -253,10 +264,10 @@ function block(k: Kit, b: Building, seed: number, lite: boolean) {
   }
 }
 
-export interface Houses { group: THREE.Group; shrubs: Shrub[] }
+export interface Houses { group: THREE.Group; shrubs: Shrub[]; doors: Prop[] }
 
 export function buildHouses(list: Building[], half: number, m: Materials, q: Quality, older: boolean, seedBase: number): Houses {
-  const group = new THREE.Group(), shrubs: Shrub[] = [], N = 4, cells: (Kit | undefined)[] = [];
+  const group = new THREE.Group(), shrubs: Shrub[] = [], doors: Prop[] = [], N = 4, cells: (Kit | undefined)[] = [];
   const kit = (): Kit => {
     const k: Kit = { wall: new Batch(1.2), brick: new Batch(1.2), roof: new Batch(2), trim: new Batch(1), glass: new Batch(1, 'aWin'), glow: new Batch(1), metal() { return k.trim; } };
     return k;
@@ -266,8 +277,8 @@ export function buildHouses(list: Building[], half: number, m: Materials, q: Qua
     const c = cellOf(b.x) * N + cellOf(b.z), k = (cells[c] ??= kit());
     for (const t of [k.wall, k.brick, k.roof, k.trim, k.glass, k.glow]) t.frame(b.x, b.z, b.r);
     const seed = seedBase + i * 7919;
-    if (b.k === 'h' || b.k === 'm') house(k, b, seed, older, q.mobile, shrubs);
-    else if (b.k === 'g') garage(k, b, seed);
+    if (b.k === 'h' || b.k === 'm') house(k, b, seed, older, q.mobile, shrubs, doors);
+    else if (b.k === 'g') garage(k, b, seed, doors);
     else if (b.k === 'c') church(k, b, seed);
     else block(k, b, seed, q.mobile);
   });
@@ -275,5 +286,5 @@ export function buildHouses(list: Building[], half: number, m: Materials, q: Qua
     if (batch.empty) continue;
     const mesh = new THREE.Mesh(batch.geometry(), mat); mesh.castShadow = batch !== k.glass && batch !== k.glow; mesh.receiveShadow = true; group.add(mesh);
   }
-  return { group, shrubs };
+  return { group, shrubs, doors };
 }

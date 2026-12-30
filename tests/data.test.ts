@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { PlaceData, RegionData } from '../src/types';
+import { monthly } from '../src/story';
 import { distance, shortMoney } from '../src/util';
 import { Track } from '../src/world/place';
 
@@ -32,6 +33,17 @@ describe.each(region.places.map((p) => p.id))('%s', (id) => {
       expect(l.street).not.toMatch(/^\d/);
     }
   });
+  it('carries county facts and sales, newest first, and no names', () => {
+    expect(d.buildings.filter((b) => b.f).length).toBeGreaterThan(100);
+    const known = ['y', 'sf', 'lot', 'bd', 'ba', 'hb', 'fp', 'st', 'wall', 'gar', 'bs', 'bf', 'ac'];
+    for (const b of d.buildings) {
+      expect(Object.keys(b.f ?? {}).every((k) => known.includes(k))).toBe(true);
+      for (const [i, s] of (b.s ?? []).entries()) {
+        expect(s).toHaveLength(2); expect(s[0]).toMatch(/^\d{4}-\d\d-\d\d$/); expect(s[1]).toBeGreaterThanOrEqual(10000);
+        if (i) expect(b.s![i - 1]![0] >= s[0]).toBe(true);
+      }
+    }
+  });
 });
 
 describe('helpers', () => {
@@ -40,6 +52,10 @@ describe('helpers', () => {
     expect(t.length).toBeCloseTo(20);
     expect(t.sample(15)).toMatchObject({ x: 10, z: 5 });
     expect(t.nearest(5, 1)).toMatchObject({ d: 5, off: 1 });
+  });
+  it('works out a loan payment', () => {
+    expect(monthly(500000, 20, 6, 30)).toBeCloseTo(2398.2, 1);
+    expect(monthly(360000, 0, 0, 30)).toBeCloseTo(1000);
   });
   it('writes prices and distances the way people read them', () => {
     expect(shortMoney(364900)).toBe('$365K');
