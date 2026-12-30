@@ -11,6 +11,7 @@ import { $, h } from './dom';
 import { Interest } from './interest';
 import { describe, matches, readFilter, slug, type Filter, type Home } from './find';
 import { read } from '../shared/ask.js';
+import { streetView } from './streetview';
 import { monthly, story } from './story';
 import { clock, dayName, daylight, facing, sunOn } from './world/sun';
 import type { Building, Listing, PlaceData, PlaceInfo, Quality, RegionData, Season } from './types';
@@ -96,7 +97,7 @@ async function start() {
 
   const setMode = (m: Mode) => {
     $('door').hidden = true;
-    document.querySelectorAll<HTMLButtonElement>('#modes button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === m))); $('stick').hidden = !(mobile && (m === 'walk' || m === 'inside')); $('street').hidden = m !== 'walk' && m !== 'drive';
+    document.querySelectorAll<HTMLButtonElement>('#modes button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === m))); $('stick').hidden = !(mobile && (m === 'walk' || m === 'inside')); $('street').hidden = m !== 'walk' && m !== 'drive'; $('real').hidden = m !== 'walk' || document.body.classList.contains('touring');
     document.body.classList.toggle('moving', m === 'walk' || m === 'drive'); sheet();
     if (m !== 'drive') drive = null; $('street').textContent = '';
     hint(m === 'fly' ? 'Drag to move, scroll to zoom, right-drag to turn' : m === 'walk' ? 'Drag to look, click the ground to walk there, or use W A S D' : m === 'drive' ? 'Drag to look around' : 'Drag to look around');
@@ -190,6 +191,9 @@ async function start() {
     return h('details', { class: 'pay' }, h('summary', {}, 'Estimate the monthly payment'), h('p', {}, out, ' a month'), h('label', {}, h('span', {}, 'Down payment'), dv), down, h('label', {}, h('span', {}, 'Interest rate, %'), rate), h('p', { class: 'note' }, 'Loan payment on a 30-year fixed loan. Property tax, insurance and dues are extra. Use the rate your lender gives you.'));
   }
 
+  /** Opens Google Street View in a new tab, from the street and facing the house. */
+  const realStreet = (b: Building, sample: boolean) => { const [x, z] = path(b).street, [hx, hz] = world(b, 0, 0); return h('p', { class: 'small' }, h('a', { href: streetView(x, z, hx - x, hz - z), target: '_blank', rel: 'noopener' }, 'See the real street'), sample ? ' in Google Street View. The real house there is not for sale.' : ' in Google Street View.'); };
+
   /** When direct sun reaches the front and back of a home, for each season. */
   function sunlight(b: Building): HTMLElement {
     const box = h('section', { class: 'sun' }), x = Math.sin(b.r), z = Math.cos(b.r); let playing = false;
@@ -201,6 +205,9 @@ async function start() {
     }; draw(); seasonChanged = () => { if (box.isConnected) draw(); }; return box;
   }
 
+  // While walking, the link follows the visitor: it is worked out at the moment they press it
+  const real = $<HTMLAnchorElement>('real'), aimReal = () => { const p = rig.cam.position; real.href = streetView(p.x, p.z, -Math.sin(rig.yaw), -Math.cos(rig.yaw)); }; for (const e of ['pointerdown', 'focus', 'pointerenter'] as const) real.addEventListener(e, aimReal);
+
   function openListing(i: number) {
     if (!place) return; stopTour(); if (inside) closeInside(); listing = place.data.listings[i]!; const l = listing, b = place.data.buildings[l.b]!, st = story(l, b); picked = l.b; placePins(); setMode('fly'); interest.open(`${money(l.price)}, ${l.street}`);
     const thumbs = h('div', { class: 'thumbs' }, ...STOPS.map((o, k) => h('button', { onclick: () => void openInside(i, k) }, h('img', { src: `./models/rooms/${o.name.toLowerCase().replace(' ', '-')}.jpg`, alt: '', loading: 'lazy' }), h('span', {}, o.name))));
@@ -208,7 +215,7 @@ async function start() {
       h('dl', {}, ...([['Beds', l.beds], ['Baths', l.baths], ['Sq ft', l.sqft.toLocaleString('en-US')]] as const).map(([k, val]) => h('div', {}, h('dt', {}, k), h('dd', {}, String(val))))),
       h('button', { class: 'btn main', onclick: () => void tour(i) }, 'Take the tour'), h('div', { class: 'two' }, h('button', { class: 'btn', onclick: () => stand(b) }, 'Stand out front'), h('button', { class: 'btn', onclick: () => void openInside(i) }, 'Step inside')),
       thumbs, h('h3', {}, st.headline), h('p', {}, st.text), h('ul', { class: 'tags' }, ...st.features.map((f) => h('li', {}, f))), h('p', {}, h('b', {}, 'Open house: '), st.openHouse),
-      sunlight(b), payment(l.price), h('h3', {}, 'Close by, in a straight line'), nearList(l), agentCard(() => contact(l)), h('p', { class: 'note' }, 'The price, rooms, description and open house are invented for this demo. This home is not for sale.'));
+      realStreet(b, true), sunlight(b), payment(l.price), h('h3', {}, 'Close by, in a straight line'), nearList(l), agentCard(() => contact(l)), h('p', { class: 'note' }, 'The price, rooms, description and open house are invented for this demo. This home is not for sale.'));
     circle(b);
   }
 
@@ -249,7 +256,7 @@ async function start() {
     const more: [string, string | undefined][] = f ? [['Built', f.y ? String(f.y) : undefined], ['Lot', f.lot ? `${n(f.lot)} sq ft` : undefined], ['Style', f.st], ['Walls', f.wall === 'Masonry' ? 'Brick or stone' : f.wall === 'Frame + Masonry' ? 'Frame with brick or stone' : f.wall], ['Garage', f.gar && f.gar !== '0 cars' ? f.gar.replace(/^1 cars/, '1 car') : undefined], ['Basement', f.bs ? `${f.bs}${f.bf === 'Formal Rec Room' ? ', finished' : ''}` : undefined], ['Fireplaces', f.fp ? String(f.fp) : undefined], ['Central air', f.ac ? 'Yes' : undefined]] : [];
     show(false, h('button', { class: 'back', onclick: () => homes() }, 'Back to homes'), h('h2', {}, b.t ?? b.n!), b.t && b.n ? h('p', {}, b.n) : null, h('p', { class: 'small' }, 'Not for sale on this site.'),
       h('dl', {}, ...top.map(([k, val]) => h('div', {}, h('dt', {}, k), h('dd', {}, val)))), more.length ? h('ul', { class: 'near facts' }, ...more.filter((x) => x[1]).map(([k, val]) => h('li', {}, h('span', {}, k), h('span', {}, val!)))) : null,
-      h('button', { class: 'btn main', onclick: () => stand(b) }, 'Stand out front'), b.s ? h('h3', {}, 'Recorded sales') : null, b.s ? h('ul', { class: 'near facts' }, ...b.s.map(([d, p]) => h('li', {}, h('span', {}, month(d)), h('span', {}, money(p))))) : null,
+      h('button', { class: 'btn main', onclick: () => stand(b) }, 'Stand out front'), realStreet(b, false), b.s ? h('h3', {}, 'Recorded sales') : null, b.s ? h('ul', { class: 'near facts' }, ...b.s.map(([d, p]) => h('li', {}, h('span', {}, month(d)), h('span', {}, money(p))))) : null,
       b.k === 'h' ? sunlight(b) : null, b.k === 'h' ? agentCard(() => embedded ? window.parent.postMessage({ type: 'nino:contact', home: { place: where!.id, index: null, street: b.n ?? '', price: null }, activity: interest.lines() }, '*') : openContact(`${b.n ?? 'A home'} (not listed)`, interest.lines(), 'What could a home like this sell for?')) : null,
       h('p', { class: 'note' }, f ? 'Real facts and sales from Cook County Assessor records, which can be out of date. Outline and height from open map data and aerial lidar.' : 'Address from the National Address Database. Outline and height from open map data and aerial lidar.'));
     if (rig.mode === 'fly') circle(b);
