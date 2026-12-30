@@ -93,7 +93,7 @@ a.btn{display:grid;place-items:center;color:inherit;text-decoration:none}
 
 .tabs{box-shadow:none;background:#eaefea;flex:none}.big{font-size:22px;font-weight:800;letter-spacing:-.01em}
 .thumbs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.thumbs button{padding:0;position:relative;border-radius:8px;overflow:hidden;background:#cbd6cd}.thumbs canvas{display:block;width:100%;aspect-ratio:16/10}
+.thumbs button{padding:0;position:relative;border-radius:8px;overflow:hidden;background:#cbd6cd}.thumbs img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover}.thumbs button:first-child:nth-last-child(odd){grid-column:1/-1}
 .thumbs button:hover{outline:3px solid var(--sign)}.thumbs span{position:absolute;left:0;right:0;bottom:0;padding:16px 10px 5px;text-align:left;color:#fff;font-weight:700;font-size:14px;background:linear-gradient(#0000,#000a)}
 .tags{list-style:none;margin:0;padding:0;columns:2;font-size:15px}.tags li{padding:3px 0;break-inside:avoid}
 .facts li{border-top:1px solid var(--line)}.facts li:first-child{border:0}.facts span:last-child{white-space:normal;text-align:right}
@@ -126,7 +126,7 @@ body.touring #panel,body.touring #modes,body.touring #rooms,body.touring #street
   #panel.strip .card{flex:0 0 190px;scroll-snap-align:center}#panel.strip h2{font-size:19px}#panel.strip .blurb{display:none}
   #panel.strip .agent{grid-template-columns:44px 1fr auto}#panel.strip .agent .two{grid-column:auto;display:flex}#panel.strip .agent .two>:nth-child(2){display:none}#panel.strip .agent .face{width:44px;height:44px}#panel.strip .agent{padding-top:8px}
   .hero{margin:-16px -16px 0}.hero canvas{aspect-ratio:21/9}
-  #dock{bottom:calc(var(--sheet,0px) + 12px)}#dock .seg button{padding:0 14px;font-size:15px}#rooms{max-width:calc(100vw - 24px)}#hint{display:none}#go{bottom:calc(var(--sheet,0px) + 122px)}
+  #dock{bottom:calc(var(--sheet,0px) + 12px)}#dock .seg button{padding:0 14px;font-size:15px}#rooms{max-width:calc(100vw - 24px);overflow-x:auto;scrollbar-width:none}#rooms button{flex:none}#hint{display:none}#go{bottom:calc(var(--sheet,0px) + 122px)}
   footer{bottom:auto;top:calc(max(16px,env(safe-area-inset-top)) + 76px);left:18px;right:18px;font-size:11px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
