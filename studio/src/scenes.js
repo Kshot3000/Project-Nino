@@ -94,7 +94,7 @@ const weather = {
 function home(host) {
   const scene = { host }, buttons = $$('[data-view]', host); let view = 'open', doll, room = [], b, q, open = 0, spread = 0, turn = 0, busy = false; const clockTo = sunbar(host, null, (v) => model.set({ hour: v }));
   const views = () => { const r = b[3], top = Math.max(b[4], 5), two = doll.plan.tall ? 1 : 0; return {
-    street: frame({ x: b[1], y: 2.6, z: b[2], dist: 44, yaw: r + 0.28, pitch: 0.12, far: 1.5, oyp: 0.12 }), open: frame({ x: b[1], y: two ? 7 : 4, z: b[2], dist: (two ? 74 : 54) * Math.max(1, doll.wide / 15), yaw: r + 0.6, pitch: 0.74, far: two ? 1.55 : 1.35, oyp: two ? 0.2 : 0.17 }),
+    street: frame({ x: b[1], y: 2.6, z: b[2], dist: 44, yaw: r + 0.28, pitch: 0.12, far: 1.5, oyp: 0.12 }), open: frame({ x: b[1], y: two ? 7 : 4, z: b[2], dist: (two ? 74 : 54) * Math.max(1, doll.wide / 15), yaw: r + 0.6, pitch: 0.74, far: two ? 1.6 : 1.35, oyp: two ? 0.14 : 0.17 }),
     plan: frame({ x: b[1] + (two ? Math.cos(r) * (doll.wide + 1.5) / 2 : 0), y: 0, z: b[2] - (two ? Math.sin(r) * (doll.wide + 1.5) / 2 : 0), dist: (two ? 88 : 46) * Math.max(1, doll.wide / 15), yaw: r, pitch: 1.5707, far: two ? 1.8 : 1.55, oyp: 0.16 }), block: frame({ x: b[1], y: top, z: b[2], dist: 250, yaw: r + 0.5, pitch: 0.55, far: 1.3 }) }; };
   const look = async (name, ms = 1700) => {
     view = name; buttons.forEach((o) => o.setAttribute('aria-pressed', o.dataset.view === name)); show(room, false); const mine = ++turn, roofless = name === 'open' || name === 'plan', from = [open, spread], goal = [roofless ? 1 : 0, name === 'plan' ? 1 : 0]; busy = true;
@@ -155,7 +155,7 @@ export function start() {
     if (now === scene) return; if (!model) { try { model = new Model(scene.host, { base: root, still }); } catch (e) { fall(); throw e; } model.listeners.push(() => dispatchEvent(new Event('model:tone'))); model.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); model.off = true; fall(); }); if (location.search.includes('debug')) window.model = model; } else { model.halt(); model.labels.forEach((l) => { l.show = false; }); model.place(); model.adopt(scene.host); }
     now = scene; model.beat = (dt) => { if (now === scene) scene.beat?.(dt); }; await scene.enter();
   };
-  const fall = () => { for (const s of scenes) { const id = s.host.dataset.place ?? s.box?.dataset.place; s.host.style.background = `center/cover url(${root}img/places/${id}-air.webp)`; s.host.classList.remove('diving'); s.host.dataset.night = ''; s.host.style.color = '#fff'; } dispatchEvent(new Event('model:tone')); };
+  const fall = () => { for (const s of scenes) { const id = s.host.dataset.place ?? s.box?.dataset.place; s.host.style.background = `center/cover url(${root}img/places/${id}-air.webp)`; s.host.classList.remove('diving'); s.host.classList.add('flat'); s.box?.classList.add('flat'); s.host.dataset.night = ''; s.host.style.color = '#fff'; } dispatchEvent(new Event('model:tone')); };
   const eyes = new IntersectionObserver((l) => { l.forEach((e) => seen.set(e.target, e.intersectionRatio)); const best = scenes.map((s) => [seen.get(s.host) ?? 0, s]).sort((a, b) => b[0] - a[0])[0]; if (best[0] > 0) void swap(best[1]).catch((e) => console.warn(e)); }, { threshold: [0, 0.05, 0.3, 0.6], rootMargin: '10% 0px' });
   scenes.forEach((s) => eyes.observe(s.host));
 }
