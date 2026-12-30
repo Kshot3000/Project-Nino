@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Living Neighborhood</title>
+<meta name="claude:search" content="A 3D map of Palatine, Rolling Meadows, Arlington Heights and Mount Prospect, Illinois. You fly from the four towns down to a neighborhood, walk or drive its streets, and click sample homes for sale to see details and step inside. A real estate explorer in the spirit of a 3D city map.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b6b4f">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="3D view of the neighborhood. Drag to move, scroll to zoom, or use the arrow keys."></canvas>
+<div id="labels"></div>
+<div id="fade"></div>
+<header>
+  <div class="plate"><h1>The Living Neighborhood</h1><nav id="crumbs" aria-label="Where you are"></nav></div>
+  <div class="tools">
+    <form id="find" role="search" hidden><input id="q" type="search" placeholder="Find an address" autocomplete="off" aria-label="Find an address"><ul id="hits" hidden></ul></form>
+    <button id="light" aria-expanded="false" aria-controls="lightbox">Light</button>
+    <div id="lightbox" hidden>
+      <label for="hour">Time of day <output id="clock"></output></label><input id="hour" type="range" min="5" max="23" step="0.1" value="16.6">
+      <div class="seg" id="season" role="group" aria-label="Season"><button data-s="summer" aria-pressed="true">Summer</button><button data-s="fall" aria-pressed="false">Fall</button><button data-s="winter" aria-pressed="false">Winter</button></div>
+    </div>
+  </div>
+</header>
+<aside id="panel" aria-live="polite"></aside>
+<div id="dock">
+  <p id="street" hidden></p>
+  <div class="seg" id="modes" role="group" aria-label="How to move" hidden><button data-m="fly" aria-pressed="true">Fly</button><button data-m="walk" aria-pressed="false">Walk</button><button data-m="drive" aria-pressed="false">Drive</button></div>
+  <div class="seg" id="rooms" role="group" aria-label="Rooms" hidden></div>
+  <p id="hint"></p>
+</div>
+<button id="go" hidden>Hold to walk</button>
+<div id="toast" role="status" hidden></div>
+<div id="tip" hidden></div>
+<footer>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, <a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener">Overture Maps</a></footer>
+<div id="load"><div><h2>The Living Neighborhood</h2><p id="loadtext">Loading the four towns</p><progress id="bar" max="1" value="0"></progress></div></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

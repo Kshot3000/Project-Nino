@@ -1,0 +1,139 @@
+import * as THREE from 'three';
+import type { Quality, Season } from '../types';
+import { rng } from '../util';
+import type { Materials } from './materials';
+import type { Shrub } from './houses';
+
+/** 0 maple, 1 oak, 2 linden, 3 spruce, 4 small ornamental, 5 shrub */
+interface Kind { h: number; r: number; base: number; leaf: 'broad' | 'needle' | 'small'; near: number; far: number; card: number; summer: string[]; fall: string[] }
+const KINDS: Kind[] = [
+  { h: 11, r: 4.1, base: 3.0, leaf: 'broad', near: 430, far: 46, card: 1.5, summer: ['#5d8a33', '#6b963c', '#4f7c2f'], fall: ['#e0702a', '#d9452a', '#eda534'] },
+  { h: 13, r: 5.2, base: 3.6, leaf: 'broad', near: 520, far: 52, card: 1.65, summer: ['#49702c', '#557b31', '#416728'], fall: ['#a85a2a', '#c0762f', '#8d4a28'] },
+  { h: 13, r: 3.4, base: 3.0, leaf: 'small', near: 430, far: 46, card: 1.5, summer: ['#77a040', '#6a9438', '#82a84a'], fall: ['#f0c23a', '#e8b02e', '#d99a2b'] },
+  { h: 11, r: 2.6, base: 0.5, leaf: 'needle', near: 300, far: 60, card: 1.7, summer: ['#35593c', '#2e5038', '#456a50'], fall: ['#35593c', '#2e5038', '#456a50'] },
+  { h: 5, r: 2.1, base: 1.4, leaf: 'small', near: 210, far: 30, card: 0.95, summer: ['#7d9f45', '#8f5a63', '#688f3d'], fall: ['#cf5030', '#a33535', '#e39a3a'] },
+  { h: 1.25, r: 0.75, base: 0.0, leaf: 'small', near: 64, far: 12, card: 0.55, summer: ['#4a7434', '#5b843c', '#3d6430'], fall: ['#54733a', '#8a6a34', '#4a6a34'] },
+];
+
+function crown(k: Kind, count: number, scale: number, seed: number): THREE.BufferGeometry {
+  const r = rng(seed), pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [];
+  const v = new THREE.Vector3(), n = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), cy = (k.base + k.h) / 2, ry = (k.h - k.base) / 2;
+  // Lumps make the outline read as boughs instead of a ball.
+  const lumps = Array.from({ length: 9 }, () => new THREE.Vector3(r() * 2 - 1, r() * 1.7 - 0.7, r() * 2 - 1).normalize());
+  for (let i = 0; i < count; i++) {
+    let size = k.card * scale * (0.75 + r() * 0.5), shade: number;
+    if (k.leaf === 'needle') {
+      const t = Math.pow(r(), 0.75), y = k.base + (1 - t) * (k.h - k.base) , rad = k.r * t * (0.55 + r() * 0.45), th = r() * 6.283;
+      v.set(Math.cos(th) * rad, y, Math.sin(th) * rad); n.set(Math.cos(th), 0.55, Math.sin(th)).normalize();
+      a.set(-Math.sin(th), 0, Math.cos(th)); b.set(Math.cos(th) * 0.75, -0.62, Math.sin(th) * 0.75).multiplyScalar(-1); size *= 0.5 + t * 0.6; shade = 0.45 + 0.55 * (rad / (k.r * t + 0.01));
+    } else {
+      v.set(r() * 2 - 1, r() * 2 - 1, r() * 2 - 1); if (v.lengthSq() > 1 || v.lengthSq() < 0.02) { i--; continue; }
+      const d = Math.pow(v.length(), 0.45); v.normalize(); let bump = 0; for (const l of lumps) bump = Math.max(bump, v.dot(l));
+      const R = d * (0.72 + 0.3 * Math.pow(bump, 4)); n.copy(v); n.y += 0.25; n.normalize();
+      const flat = v.y < 0 ? 0.8 : 1; v.set(v.x * k.r * R, cy + v.y * ry * R * flat, v.z * k.r * R);
+      a.set(r() - 0.5, r() - 0.5, r() - 0.5).normalize(); b.copy(n).cross(a).normalize(); a.copy(b).cross(n).lerp(new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5), 0.5).normalize();
+      shade = (0.42 + 0.58 * Math.pow(d, 3)) * (0.8 + 0.2 * (v.y / k.h));
+    }
+    const at = pos.length / 3, tone = shade * (0.9 + r() * 0.2);
+    for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+      pos.push(v.x + (a.x * s + b.x * t) * size, Math.max(0.05, v.y + (a.y * s + b.y * t) * size), v.z + (a.z * s + b.z * t) * size);
+      nor.push(n.x, n.y, n.z); uv.push((s + 1) / 2, (t + 1) / 2); col.push(tone, tone, tone);
+    }
+    idx.push(at, at + 1, at + 2, at, at + 2, at + 3);
+  }
+  return geo(pos, nor, uv, col, idx);
+}
+
+function geo(pos: number[], nor: number[], uv: number[], col: number[], idx: number[]) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); return g;
+}
+
+function wood(k: Kind, depth: number, seed: number): THREE.BufferGeometry {
+  const r = rng(seed), pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [];
+  const limb = (p: THREE.Vector3, d: THREE.Vector3, len: number, rad: number, lv: number) => {
+    const q = p.clone().addScaledVector(d, len), sides = lv === 0 ? 7 : lv === 1 ? 4 : 3, x = new THREE.Vector3(d.y, -d.x, 0.01).normalize(), z = d.clone().cross(x), at = pos.length / 3, tip = rad * (lv === 0 ? 0.6 : 0.4);
+    for (let e = 0; e < 2; e++) for (let i = 0; i < sides; i++) {
+      const t = (i / sides) * 6.283, nx = x.x * Math.cos(t) + z.x * Math.sin(t), ny = x.y * Math.cos(t) + z.y * Math.sin(t), nz = x.z * Math.cos(t) + z.z * Math.sin(t), c = e ? q : p, w = e ? tip : lv === 0 ? rad * 1.25 : rad;
+      pos.push(c.x + nx * w, c.y + ny * w, c.z + nz * w); nor.push(nx, ny, nz); uv.push(i / sides, e); const s = 0.13 + r() * 0.05; col.push(s * 1.15, s, s * 0.82);
+    }
+    for (let i = 0; i < sides; i++) { const j = (i + 1) % sides; idx.push(at + i, at + sides + i, at + j, at + j, at + sides + i, at + sides + j); }
+    if (lv >= depth) return;
+    const n = lv === 0 ? 7 : 4;
+    for (let i = 0; i < n; i++) {
+      const t = lv === 0 ? 0.42 + (0.58 * i) / (n - 1) : 0.35 + r() * 0.65, th = i * 2.4 + r(), up = lv === 0 ? 0.55 + t * 0.7 : 0.5, nd = new THREE.Vector3(Math.cos(th), up, Math.sin(th)).normalize();
+      if (lv) nd.lerp(d, 0.45).normalize();
+      limb(p.clone().addScaledVector(d, len * t), nd, lv === 0 ? k.r * (1.25 - t * 0.35) : len * 0.55, rad * (lv === 0 ? 0.42 : 0.5), lv + 1);
+    }
+  };
+  if (k.h > 2) limb(new THREE.Vector3(0, -0.2, 0), new THREE.Vector3(0.02, 1, 0.02).normalize(), k.leaf === 'needle' ? k.h * 0.92 : k.h * 0.68, k.h * 0.021, 0);
+  return geo(pos, nor, uv, col, idx);
+}
+
+interface Item { x: number; z: number; k: number; m: THREE.Matrix4; tint: number; flower: number }
+const FLOWER = ['#d9d3e8', '#c7566b', '#e8c34e'];
+
+/** All trees and shrubs of one neighborhood. Close ones get full detail; the split follows the camera. */
+export class Trees {
+  readonly group = new THREE.Group();
+  private items: Item[][] = KINDS.map(() => []);
+  private sets: { near: THREE.InstancedMesh; far: THREE.InstancedMesh; woodNear?: THREE.InstancedMesh; woodFar?: THREE.InstancedMesh }[] = [];
+  private last = new THREE.Vector3(1e9, 0, 0); private season: Season = 'summer';
+
+  constructor(trees: [number, number, number, number][], shrubs: Shrub[], mats: Materials, private q: Quality) {
+    const r = rng(42), e = new THREE.Euler(), quat = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+    const add = (x: number, z: number, k: number, size: number, flower: number) => {
+      quat.setFromEuler(e.set((r() - 0.5) * 0.05, r() * 6.283, (r() - 0.5) * 0.05)); s.set(size * (0.9 + r() * 0.2), size, size * (0.9 + r() * 0.2));
+      this.items[k]!.push({ x, z, k, m: new THREE.Matrix4().compose(p.set(x, 0.05, z), quat, s), tint: Math.floor(r() * 3), flower });
+    };
+    trees.forEach(([x, z, k, size], i) => { if (!q.mobile || i % 4) add(x, z, k, size, 0); });
+    shrubs.forEach(([x, z, size, f], i) => { if (!q.mobile || i % 2) add(x, z, 5, size, f); });
+    KINDS.forEach((k, i) => {
+      const n = this.items[i]!.length || 1, lite = q.mobile ? 0.5 : 1;
+      const mk = (g: THREE.BufferGeometry, m: THREE.Material) => {
+        const im = new THREE.InstancedMesh(g, m, n); im.count = 0; im.frustumCulled = false; im.castShadow = im.receiveShadow = true;
+        im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(im); return im;
+      };
+      const tinted = (im: THREE.InstancedMesh) => { im.setColorAt(0, new THREE.Color()); return im; };
+      const set: (typeof this.sets)[number] = {
+        near: tinted(mk(crown(k, Math.round(k.near * lite), q.mobile ? 1.25 : 1, i + 3), mats.leaf[k.leaf])),
+        far: tinted(mk(crown(k, k.far, i === 5 ? 1.5 : 1.9, i + 3), mats.leaf[k.leaf])),
+      };
+      if (i < 5) { set.woodNear = mk(wood(k, k.leaf === 'needle' ? 0 : 2, i + 9), mats.bark); set.woodFar = mk(wood(k, k.leaf === 'needle' ? 0 : 1, i + 9), mats.bark); }
+      this.sets.push(set);
+    });
+  }
+
+  setSeason(s: Season) { this.season = s; this.last.x = 1e9; }
+
+  update(cam: THREE.Vector3) {
+    if (Math.hypot(cam.x - this.last.x, cam.z - this.last.z) < 8 && Math.abs(cam.y - this.last.y) < 15) return;
+    this.last.copy(cam);
+    const c = new THREE.Color(), R = this.q.treeNear, shrubs = cam.y < 220;
+    KINDS.forEach((k, i) => {
+      const set = this.sets[i]!, bare = this.season === 'winter' && k.leaf !== 'needle' && i !== 5; let a = 0, b = 0;
+      const tints = this.season === 'summer' ? k.summer : k.fall;
+      if (i === 5 && !shrubs) { set.near.count = set.far.count = 0; return; }
+      for (const t of this.items[i]!) {
+        const near = Math.hypot(t.x - cam.x, t.z - cam.z, cam.y) < (i === 5 ? R * 0.55 : R);
+        c.set(t.flower && this.season === 'summer' ? FLOWER[t.flower - 1]! : tints[t.tint]!);
+        if (near) { set.near.setMatrixAt(a, t.m); set.near.setColorAt(a, c); set.woodNear?.setMatrixAt(a, t.m); a++; }
+        else { set.far.setMatrixAt(b, t.m); set.far.setColorAt(b, c); set.woodFar?.setMatrixAt(b, t.m); b++; }
+      }
+      set.near.count = a; set.far.count = b; set.near.visible = set.far.visible = !bare;
+      if (set.woodNear && set.woodFar) { set.woodNear.count = a; set.woodFar.count = b; }
+      for (const im of [set.near, set.far, set.woodNear, set.woodFar]) if (im) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
+    });
+  }
+}
+
+/** Rough trees for the land around the loaded neighborhood and for the view of the towns from above. */
+export function farTreeGeometry(): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(1, 1), p = g.getAttribute('position'), r = rng(5), n = p.count, col = new Float32Array(n * 3), seen = new Map<string, number>();
+  for (let i = 0; i < n; i++) {
+    const key = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => v.toFixed(2)).join(); let k = seen.get(key); if (!k) seen.set(key, (k = 0.8 + r() * 0.4));
+    const y = p.getY(i); p.setXYZ(i, p.getX(i) * k, y * k * 0.95 + 1.1, p.getZ(i) * k); col.fill(0.55 + 0.45 * (y * 0.5 + 0.5), i * 3, i * 3 + 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g; // keeps the sphere's own smooth normals
+}
