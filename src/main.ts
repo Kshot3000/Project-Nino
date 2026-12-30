@@ -147,15 +147,18 @@ async function start() {
     let best: [number, number] = [tx, tz], score = -1e9; const f = front(b); for (const o of outs) for (const u of sides) { const s = world(b, u, f + o), v = Math.min(1.5, p.clearance(s[0], s[1], tx, tz)) - Math.abs(u) * 0.02 - outs.indexOf(o) * 0.12; if (v > score) { score = v; best = s; } } return best;
   };
 
+  /** Where every spot has leaves in the way, a picture leaves out the ones between it and the house. */
+  const parting = (p: Place, x: number, z: number, tx: number, tz: number) => shared.uPeek.value.set(tx, 3, tz, p.clearance(x, z, tx, tz) < 0.4 ? 1 : 0);
+
   /** Take a small picture of each home for its card, from the street in front of it. */
   function photograph(p: Place) {
     const cam = new THREE.PerspectiveCamera(40, 16 / 9, 0.5, 3000), W = mobile ? 380 : 640, H = Math.round((W * 9) / 16), size = renderer.getSize(new THREE.Vector2()); shots = [];
     scene.updateMatrixWorld(); sky.refresh(); renderer.setPixelRatio(1); renderer.setSize(W, H, false);
     for (const l of p.data.listings) {
-      const b = p.data.buildings[l.b]!, f = front(b), [tx, tz] = world(b, 0, f - 3), [x, z] = bestSpot(p, b, tx, tz, [15, 18, 12, 10], [6, -6, 9, -9, 2, -2, 12, -12, 15, -15]); cam.position.set(x, 3.4, z); cam.lookAt(tx, 2.5, tz); cam.updateMatrixWorld(); p.update(0, cam.position, sky.night); sky.follow(new THREE.Vector3(tx, 0, tz), 45); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam);
+      const b = p.data.buildings[l.b]!, f = front(b), [tx, tz] = world(b, 0, f - 3), [x, z] = bestSpot(p, b, tx, tz, [15, 18, 12, 10], [6, -6, 9, -9, 2, -2, 12, -12, 15, -15]); cam.position.set(x, 3.4, z); cam.lookAt(tx, 2.5, tz); cam.updateMatrixWorld(); parting(p, x, z, tx, tz); p.update(0, cam.position, sky.night); sky.follow(new THREE.Vector3(tx, 0, tz), 45); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam);
       const c = h('canvas', { width: W, height: H, role: 'img', 'aria-label': `3D view of the home on ${l.street}` }) as HTMLCanvasElement; c.getContext('2d')!.drawImage(canvas, 0, 0, W, H); shots.push(c);
     }
-    renderer.setPixelRatio(ratio); renderer.setSize(size.x, size.y, false); shadowDirty = 3;
+    shared.uPeek.value.w = 0; renderer.setPixelRatio(ratio); renderer.setSize(size.x, size.y, false); shadowDirty = 3;
   }
   const shot = (i: number) => { const o = shots[i]; if (!o) return h('canvas'); const c = h('canvas', { width: o.width, height: o.height, role: 'img', 'aria-label': o.getAttribute('aria-label') ?? '' }) as HTMLCanvasElement; c.getContext('2d')!.drawImage(o, 0, 0); return c; };
   const facts = (l: Listing) => `${l.beds} bd, ${l.baths} ba, ${l.sqft.toLocaleString('en-US')} sq ft`;
@@ -309,9 +312,9 @@ async function start() {
   const soldPins = (list: string[]) => setPins(list.flatMap((s) => { const i = byAddress(s), b = i < 0 ? undefined : place!.data.buildings[i]!; if (!b?.s) return []; const [x, z] = world(b, 0, 0); return [pin('sale sold', shortMoney(b.s[0]![1]), x, b.h + 3, z, 1600, () => { document.body.classList.remove('filming'); openHouse(i); })]; }));
   /** A picture of the front of a house, large enough to print. */
   function still(b: Building): string {
-    const cam = new THREE.PerspectiveCamera(42, 16 / 9, 0.3, 3000), W = 1600, H = 900, size = renderer.getSize(new THREE.Vector2()), f = front(b), [tx, tz] = world(b, 0, f - 2), [cx, cz] = bestSpot(place!, b, tx, tz, [16, 19, 13, 11], [5, -5, 8, -8, 2, -2, 11, -11, 14, -14]), peek = shared.uPeek.value, w = peek.w;
-    renderer.setPixelRatio(1); renderer.setSize(W, H, false); cam.position.set(cx, 3, cz); cam.lookAt(tx, 2.6, tz); cam.updateMatrixWorld(); place!.sharp(true); place!.update(0, cam.position, sky.night); sky.follow(new THREE.Vector3(tx, 0, tz), 45); sky.refresh(); peek.w = 0; renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam);
-    const c = h('canvas', { width: W, height: H }) as HTMLCanvasElement; c.getContext('2d')!.drawImage(canvas, 0, 0); place!.sharp(false); peek.w = w; renderer.setPixelRatio(ratio); renderer.setSize(size.x, size.y, false); shadowDirty = 3; return c.toDataURL('image/jpeg', 0.86);
+    const cam = new THREE.PerspectiveCamera(42, 16 / 9, 0.3, 3000), W = 1600, H = 900, size = renderer.getSize(new THREE.Vector2()), f = front(b), [tx, tz] = world(b, 0, f - 2), [cx, cz] = bestSpot(place!, b, tx, tz, [16, 19, 13, 11], [5, -5, 8, -8, 2, -2, 11, -11, 14, -14]), peek = shared.uPeek.value, was = peek.clone();
+    renderer.setPixelRatio(1); renderer.setSize(W, H, false); cam.position.set(cx, 3, cz); cam.lookAt(tx, 2.6, tz); cam.updateMatrixWorld(); place!.sharp(true); place!.update(0, cam.position, sky.night); sky.follow(new THREE.Vector3(tx, 0, tz), 45); sky.refresh(); parting(place!, cx, cz, tx, tz); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam);
+    const c = h('canvas', { width: W, height: H }) as HTMLCanvasElement; c.getContext('2d')!.drawImage(canvas, 0, 0); place!.sharp(false); peek.copy(was); renderer.setPixelRatio(ratio); renderer.setSize(size.x, size.y, false); shadowDirty = 3; return c.toDataURL('image/jpeg', 0.86);
   }
 
   // Search every sample home and fly from match to match

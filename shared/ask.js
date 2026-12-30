@@ -50,7 +50,7 @@ export function placeIn(text, places) {
   return best && { id: best.id, name: best.name, words: best.words };
 }
 
-const ROOMS = [['kitchen', /\bkitchen\b/], ['living', /\b(living|family|front) room\b/], ['dining', /\bdining( room)?\b/], ['bathroom', /\b(bathroom|bath|shower)\b/], ['bedroom', /\b(bedroom|master|primary)\b/]];
+const ROOMS = [['entry', /\b(entry( ?way)?|entrance|foyer|front hall(way)?)\b/], ['kitchen', /\bkitchen\b/], ['living', /\b(living|family|front) room\b/], ['dining', /\bdining( room)?\b/], ['bathroom', /\b(bathroom|bath|shower)\b/], ['bedroom', /\b(bedroom|master|primary)\b/]];
 const NOT_STREET = /^(k|thousand|million|beds?|bedrooms?|baths?|bathrooms?|br|ba|sq|square|ft|feet|foot|dollars?|or|to|and|in|near|with|homes?|houses?|at|for|by|on|a|an|the|more|plus|years?|percent|down|min|minutes?|miles?|stories|story|car|room|rooms|under|over|max|condos?|townhomes?|townhouses?|places?|of|per|please|is|new|only|ones?|results?|cheapest|sales?|sold)$/;
 
 /** @returns {{do: string, [key: string]: any}} do is 'unknown' when nothing fits */

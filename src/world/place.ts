@@ -279,7 +279,7 @@ export class Place {
     const ox = this.group.position.x, oz = this.group.position.z, x0 = ax - ox, z0 = az - oz, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1; let best = 20;
     for (const [x, z, k, s] of this.data.trees) { const t = Math.min(0.92, Math.max(0, ((x - x0) * dx + (z - z0) * dz) / l2)), g = Math.hypot(x0 + dx * t - x, z0 + dz * t - z) - [4.9, 6.2, 5.4, 2.9, 2.8, 0.8][k]! * s * (s > 1.25 ? 0.75 : 1); if (g < best) best = g; }
     // A pole in the middle of the picture is as bad as a tree
-    for (const [x, z] of this.posts) { const t = (x - x0) * dx + (z - z0) * dz; if (t < 0 || t > l2) continue; const g = Math.hypot(x0 + (dx * t) / l2 - x, z0 + (dz * t) / l2 - z) - 1.6; if (g < best) best = g; }
+    for (const [x, z] of this.posts) { const t = (x - x0) * dx + (z - z0) * dz; if (t < 0 || t > l2) continue; const g = Math.hypot(x0 + (dx * t) / l2 - x, z0 + (dz * t) / l2 - z) - 3.4; if (g < best) best = g; }
     return best;
   }
 
