@@ -1,0 +1,20 @@
+// Takes the site's pictures from the 3D explorer. Usage: node site/tools/capture.mjs <base url> <raw dir> <place>
+import { createRequire } from 'node:module';
+import { mkdirSync, writeFileSync } from 'node:fs';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const [base, raw, id] = process.argv.slice(2), out = 'site/public/img/homes';
+mkdirSync(out, { recursive: true });
+const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const p = await b.newPage({ viewport: { width: 640, height: 360 } }); p.setDefaultTimeout(150000);
+p.on('pageerror', (e) => console.error(id, e.message));
+await p.goto(`${base}?test&fixed&q=high#${id}`);
+await p.waitForFunction(() => document.querySelectorAll('.card canvas').length >= 9);
+const cards = await p.$$eval('.card canvas', (cs) => cs.map((c) => c.toDataURL('image/webp', 0.82)));
+cards.forEach((c, i) => writeFileSync(`${out}/${id}-${i}.webp`, Buffer.from(c.split(',')[1], 'base64')));
+console.log(id, 'cards', cards.length);
+await p.addStyleTag({ content: 'header,#panel,#dock,#go,#labels,#toast,#tip,footer,#load{display:none!important}' });
+const wide = async (name) => { await p.setViewportSize({ width: 1600, height: 900 }); await p.waitForTimeout(6000); await p.screenshot({ path: `${raw}/${id}-${name}.jpg`, quality: 92, type: 'jpeg', timeout: 90000 }); await p.setViewportSize({ width: 640, height: 360 }); console.log(id, name); };
+const fly = (dist, pitch, yaw, hour) => p.evaluate(async ([d, pi, y, h]) => { app.setHour(h); const t = app.place.data; await app.rig.flyTo({ x: t.x, z: t.z, dist: d, yaw: y, pitch: pi }, 0.1); }, [dist, pitch, yaw, hour]);
+await fly(330, -0.3, 0.35, 17.6); await wide('air');
+await p.evaluate(() => { app.setHour(17.2); app.goMode('walk'); }); await p.waitForTimeout(5000); await wide('street');
+await b.close();
