@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Building, Quality, Rect } from '../types';
-import { clamp, pick, rng } from '../util';
+import { clamp, mainWing, pick, rng, twoStory } from '../util';
 import { Batch, rgb, type V3 } from './batch';
 import type { Prop } from './props';
 import type { Materials } from './materials';
@@ -92,8 +92,8 @@ function hang(doors: Prop[], b: Building, kind: string, u: number, y: number, v:
 const GARAGE = (w: number): [string, number] => (w > 3.9 ? ['garage_double', w / 4.88] : ['garage_single', w / 2.6]);
 
 function house(k: Kit, b: Building, seed: number, older: boolean, lite: boolean, shrubs: Shrub[], doors: Prop[]) {
-  const r = rng(seed), rects = b.w!, areas = rects.map((w) => (w[2] - w[0]) * (w[3] - w[1])), main = areas.indexOf(Math.max(...areas));
-  const apt = b.k === 'm', main0 = b.o?.[main] || undefined, two = apt || (main0 ? main0[0] > 4.9 : b.h > 5.7), floors = apt ? clamp(Math.round((b.h - 1.5) / 3), 2, 4) : two ? 2 : 1;
+  const r = rng(seed), rects = b.w!, main = mainWing(b);
+  const apt = b.k === 'm', main0 = b.o?.[main] || undefined, two = apt || twoStory(b), floors = apt ? clamp(Math.round((b.h - 1.5) / 3), 2, 4) : two ? 2 : 1;
   const base = 0.4, storey = 2.75, eaveFull = base + floors * storey;
   // The county records what each house is built of. Where it doesn't say, guess from the neighborhood.
   const guess = r() < (apt ? 0.75 : two ? 0.18 : 0.42), mix = r() < (older ? 0.15 : 0.5), walls = b.f?.wall;

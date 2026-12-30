@@ -1,3 +1,5 @@
+import type { Building } from './types';
+
 /** Small seeded generator, so every visitor sees the same neighborhood. */
 export function rng(seed: number) {
   let a = seed >>> 0;
@@ -20,3 +22,8 @@ export const money = (n: number) => '$' + n.toLocaleString('en-US');
 export const shortMoney = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1000)}K`);
 /** Distances people here think in: feet up to a quarter mile, then miles. */
 export const distance = (m: number) => (m < 400 ? `${Math.round((m * 3.281) / 50) * 50} ft` : `${(m / 1609.34).toFixed(1)} mi`);
+
+/** The number of a house's largest wing. */
+export function mainWing(b: Building) { const areas = b.w!.map((w) => (w[2] - w[0]) * (w[3] - w[1])); return areas.indexOf(Math.max(...areas)); }
+/** Two floors or one? Measured from the eave of the main wing where the lidar has it. The drawn house and its description both use this. */
+export function twoStory(b: Building) { const o = b.w && b.o?.[mainWing(b)]; return o ? o[0] > 4.9 : b.h > 5.7; }
