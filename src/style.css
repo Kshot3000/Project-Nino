@@ -89,10 +89,11 @@ progress::-webkit-progress-bar{background:#fff4}progress::-webkit-progress-value
   #find input{width:46px;padding:0 0 0 14px;transition:width .2s}#find input:focus,#find input:not(:placeholder-shown){width:min(200px,48vw)}
   header{gap:8px}#lightbox{width:min(290px,calc(100vw - 32px))}
   #panel{left:0;right:0;width:auto;top:auto;bottom:0;border-radius:16px 16px 0 0;max-height:46%;padding:16px max(16px,env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+  body.moving #panel{display:none}
   #panel.strip{gap:8px;padding-top:12px}#panel.strip .cards{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:2px 16px;gap:10px;flex:none}
   #panel.strip .card{flex:0 0 190px;scroll-snap-align:center}#panel.strip h2{font-size:19px}#panel.strip .blurb{display:none}
   .hero{margin:-16px -16px 0}.hero canvas{aspect-ratio:21/9}
-  #dock{bottom:calc(var(--sheet,0px) + 12px)}#dock .seg button{padding:0 14px;font-size:15px}#rooms{max-width:calc(100vw - 24px)}#hint{display:none}#go{bottom:calc(var(--sheet,0px) + 74px)}
+  #dock{bottom:calc(var(--sheet,0px) + 12px)}#dock .seg button{padding:0 14px;font-size:15px}#rooms{max-width:calc(100vw - 24px)}#hint{display:none}#go{bottom:calc(var(--sheet,0px) + 122px)}
   footer{bottom:auto;top:calc(max(16px,env(safe-area-inset-top)) + 76px);right:16px;font-size:11px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

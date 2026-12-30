@@ -57,10 +57,10 @@ async function start() {
     composer.addPass(ao); composer.addPass(new ShaderPass(CLEAN)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.5, 1.1)); composer.addPass(new OutputPass()); composer.addPass(new SMAAPass());
   }
   const resize = () => { const w = innerWidth, hh = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, hh, false); composer?.setPixelRatio(ratio); composer?.setSize(w, hh); rig.cam.aspect = w / hh; rig.cam.updateProjectionMatrix(); sheet(); };
-  const sheet = () => document.documentElement.style.setProperty('--sheet', innerWidth <= 820 && panel.childElementCount ? `${panel.offsetHeight}px` : '0px');
+  const sheet = () => document.documentElement.style.setProperty('--sheet', innerWidth <= 820 ? `${panel.offsetHeight}px` : '0px');
   // The panel covers part of the picture, so aim the camera at the middle of what's left.
   let sx = 0, sy = 0; const shiftView = () => {
-    const wide = innerWidth > 820, open = panel.childElementCount > 0, tx = wide && open ? -182 : 0, ty = !wide && open ? panel.offsetHeight / 2 - 30 : 0; if (Math.abs(sx - tx) + Math.abs(sy - ty) < 0.3) return;
+    const wide = innerWidth > 820, open = panel.offsetHeight > 0, tx = wide && open ? -182 : 0, ty = !wide && open ? panel.offsetHeight / 2 - 30 : 0; if (Math.abs(sx - tx) + Math.abs(sy - ty) < 0.3) return;
     sx += (tx - sx) * 0.12; sy += (ty - sy) * 0.12; rig.cam.setViewOffset(innerWidth, innerHeight, sx, sy, innerWidth, innerHeight);
   };
   addEventListener('resize', () => { rig.cam.setViewOffset(innerWidth, innerHeight, sx, sy, innerWidth, innerHeight); });
@@ -86,6 +86,7 @@ async function start() {
 
   const setMode = (m: Mode) => {
     document.querySelectorAll<HTMLButtonElement>('#modes button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === m))); $('go').hidden = !(mobile && (m === 'walk' || m === 'inside')); $('street').hidden = m !== 'walk' && m !== 'drive';
+    document.body.classList.toggle('moving', m === 'walk' || m === 'drive'); sheet();
     if (m !== 'drive') drive = null; $('street').textContent = '';
     hint(m === 'fly' ? 'Drag to move, scroll to zoom, right-drag to turn' : m === 'walk' ? 'Drag to look, click the ground to walk there, or use W A S D' : m === 'drive' ? 'Drag to look around' : 'Drag to look around');
   };
