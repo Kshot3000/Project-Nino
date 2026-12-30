@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { modelBytes } from './models';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Quality, Season } from '../types';
 import { rng } from '../util';
@@ -91,7 +92,7 @@ export async function loadTrees(mats: Materials): Promise<TreeModels | null> {
     // Plain image loading, since some hosts block fetching the blob addresses the default loader uses.
     loader.register((p) => { (p as unknown as { textureLoader: THREE.TextureLoader }).textureLoader = new THREE.TextureLoader(); return { name: 'plain-images' }; });
     return await Promise.all(FILES.map(async ([file, scale]) => {
-      const { scene } = await loader.loadAsync(`./models/trees/${file}.glb`); scene.updateMatrixWorld(true);
+      const { scene } = await loader.parseAsync(await modelBytes(`trees/${file}`), ''); scene.updateMatrixWorld(true);
       const leafMats = new Map<THREE.Texture, THREE.Material>(), part = (which: string): Part => {
         const out: Partial<Part> = { scale };
         scene.getObjectByName(`${file}_${which}`)!.traverse((o) => {
