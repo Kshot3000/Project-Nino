@@ -1,7 +1,8 @@
 // A home for sale, opened up: the roof lifts, the upper floor lifts, and the rooms show underneath.
 // Rooms are laid out by rule inside the real outline, so every plan is a sample.
 import { Group, Mesh } from 'three';
-import { Mesh3, col, rng, shade } from './mesh.js';
+import { Mesh3, col, rng, shade, twoFloors } from './mesh.js';
+import { solid } from './model.js';
 
 const OAK = col('#d9a873'), TILE = col('#e3eaec'), RUGS = ['#e8452c', '#2c6fa8', '#ffc93c', '#3f7d5c'].map(col), INNER = col('#fffdf8'), OUTER = col('#fbfaf7'), CUT = col('#33475b'), LINEN = col('#ffffff'), WOOD = col('#a8733f'), GREY = col('#c3ccd3'), STEEL = col('#aebac4'), GLASS = col('#a7d3ee'), LEAF = col('#5b9a4a'), CLAY = col('#d9785a'), DARK = col('#33475b');
 const H = 2.65, T = 0.16;
@@ -16,7 +17,7 @@ function split(q, want, R, walls) {
 
 /** Rooms for one home: { floors: [{ rooms: [[name, x0, z0, x1, z1]], walls }], tall, outline } */
 export function plan(b, home) {
-  const rects = b[5], R = rng(b[0] + home.price), g = b[6], door = b[7] ?? [0, 99], area = rects.map((q) => (q[2] - q[0]) * (q[3] - q[1])), tall = b[4] > 5.7, floors = [];
+  const rects = b[5], R = rng(b[0] + home.price), g = b[6], door = b[7] ?? [0, 99], area = rects.map((q) => (q[2] - q[0]) * (q[3] - q[1])), tall = twoFloors(rects, b[4], b[8]), floors = [];
   // The largest wing carries the plan; other wings add one room each where they stick out
   const main = rects[area.indexOf(Math.max(...area))], wings = [];
   for (const q of rects) {
@@ -67,7 +68,7 @@ function furnish(m, [name, x0, z0, x1, z1], y, R) {
 
 export function dollhouse(b, home, mat, depth) {
   const P = plan(b, home), R = rng(b[0] + 3), g = b[6], door = b[7], roofC = col('#e8452c'), whole = new Group(); whole.position.set(b[1], 0, b[2]); whole.rotation.y = b[3];
-  const wrap = (m) => { const o = new Mesh(m.build(), mat); o.customDepthMaterial = depth; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; whole.add(o); return o; };
+  const wrap = (m) => { const o = new Mesh(solid(m.build()), mat); o.customDepthMaterial = depth; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; whole.add(o); return o; };
   const within = (x, z, me) => P.rects.some((q) => q !== me && x > q[0] + 0.05 && x < q[2] - 0.05 && z > q[1] + 0.05 && z < q[3] - 0.05);
   const floors = P.floors.map((f, n) => {
     const m = new Mesh3(), y = 0.12; m.info = [0, 0, -2, 0];
@@ -94,7 +95,7 @@ export function dollhouse(b, home, mat, depth) {
     return wrap(m);
   });
   const m = new Mesh3(); m.info = [0, 0, -2, 0]; const eave = 0.12 + P.floors.length * (H + 0.18);
-  P.rects.forEach((q) => { const s = Math.min(q[2] - q[0], q[3] - q[1]); m.roof(q, 0.02, q === P.main ? Math.max(s * 0.26, Math.min(s * 0.42, b[4] - eave)) : s * 0.3, false, roofC, col('#ffffff')); m.box(q[0], -0.12, q[1], q[2], 0.02, q[3], LINEN, ''); });
+  P.rects.forEach((q, i) => { const o = b[8]?.[i], s = Math.min(q[2] - q[0], q[3] - q[1]); m.roof(q, 0.02, o ? Math.max(o[3] === 2 ? 0.25 : 0.5, o[1] - o[0]) : q === P.main ? Math.max(s * 0.26, Math.min(s * 0.42, b[4] - eave)) : s * 0.3, o?.[3] === 1, roofC, col('#ffffff'), 0.45, undefined, undefined, o ? o[2] : undefined); m.box(q[0], -0.12, q[1], q[2], 0.02, q[3], LINEN, ''); });
   const roof = wrap(m);
   /** 0 is a closed house, 1 is fully opened. */
   const spread = (t) => { floors.slice(1).forEach((f) => { f.position.x = t * (Math.max(...P.rects.map((q) => q[2])) - Math.min(...P.rects.map((q) => q[0])) + 1.5); }); };

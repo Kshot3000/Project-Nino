@@ -4,17 +4,19 @@ import { h, money, month, report, still } from './main.js';
 import { Dive } from './dive.js';
 import { dollhouse } from './dollhouse.js';
 import { Model, ease } from './model.js';
-import { clamp, clock, mix, smooth } from './sky.js';
+import { clamp, clock, mix, smooth, sun } from './sky.js';
 
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)], root = document.body.dataset.root, phone = () => innerWidth <= 800;
 const short = (n) => (n >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1000)}K`), middle = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 let model, now = null;
+/** The hour when the sun falls on the front of a house turned by r. */
+const litAt = (r) => { let best = [0.12, 12.5]; for (let t = 8.5; t <= 17.5; t += 0.5) { const s = sun(t), v = s.x * Math.sin(r) + s.z * Math.cos(r); if (v > best[0]) best = [v, t]; } return best[1]; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Where the model sits beside or above the words. */
 const frame = (v) => (phone() ? { ...v, ox: 0, oy: v.oyp ?? 0.17, dist: v.dist * (v.far ?? 1.4) } : { ...v, ox: v.ox ?? 0.19, oy: v.oy ?? 0 });
 const VIEW = ['x', 'y', 'z', 'dist', 'yaw', 'pitch', 'ox', 'oy'], only = (v) => Object.fromEntries(VIEW.map((k) => [k, v[k] ?? 0]));
-const whole = () => frame({ x: 0, y: 0, z: 0, dist: 2650, yaw: 0.62, pitch: 0.56, ox: 0.23, oy: 0.02, far: 1.38, oyp: 0.2 });
+const whole = () => frame({ x: 0, y: 0, z: 0, dist: 2650, yaw: 0.62, pitch: 0.56, ox: 0.23, oy: 0.02, far: 1.38, oyp: 0.235 });
 
 function tags(host, d, kind) {
   const layer = $('.labels', host), list = [];
@@ -29,13 +31,13 @@ function sunbar(host, get, set) { const i = $('[data-sun]', host), o = $('[data-
 
 // ---- Home page: one flight that follows the scroll
 function story(box) {
-  const host = $('.stage', box), says = $$('[data-step]', box), scene = { host, box }; let s = 0, goal = 0, busy = true, ready = false, sale = [], sold = [], room = [], keys = [], manual = null, step = 0, drift = 0, home = +box.dataset.feature, lean = [0, 0], id = box.dataset.place;
+  const host = $('.stage', box), says = $$('[data-step]', box), scene = { host, box }; let s = 0, goal = 0, busy = true, ready = false, sale = [], sold = [], room = [], keys = [], manual = null, step = 0, drift = 0, home = +box.dataset.feature, lean = [0, 0], id = box.dataset.place, front = null, asked = null, tour = 0;
   const clockTo = sunbar(host, null, (v) => { manual = { v, s: goal }; });
   const plan = (d) => {
     const c = d.sale.reduce((a, q) => [a[0] + d.b[q.b][1] / d.sale.length, a[1] + d.b[q.b][2] / d.sale.length], [0, 0]);
     let best = [1e9, 0, 0]; for (const q of d.sold) { const b = d.b[q[0]], near = d.sold.map((o) => d.b[o[0]]).map((o) => [Math.hypot(o[1] - b[1], o[2] - b[2]), o]).sort((x, y) => x[0] - y[0]).slice(0, 6), score = near.reduce((t, n) => t + n[0], 0) + Math.hypot(b[1], b[2]) * 0.4; if (score < best[0]) best = [score, near.reduce((t, n) => t + n[1][1], 0) / near.length, near.reduce((t, n) => t + n[1][2], 0) / near.length]; }
     const f = d.b[d.sale[home].b];
-    keys = [{ ...whole(), hour: 8.4 }, { ...frame({ x: c[0], y: 0, z: c[1], dist: 1050, yaw: 1.15, pitch: 0.66, far: 1.35 }), hour: 12.5 }, { ...frame({ x: best[1], y: 12, z: best[2], dist: 520, yaw: 1.75, pitch: 0.5, far: 1.3 }), hour: 16.8 }, { ...frame({ x: f[1], y: 4, z: f[2], dist: 60, yaw: f[3] + 0.6, pitch: 0.86, far: 1.3, oyp: 0.2 }), hour: 17.6 }];
+    keys = [front ?? { ...whole(), hour: 8.4 }, { ...frame({ x: c[0], y: 0, z: c[1], dist: 1050, yaw: 1.15, pitch: 0.66, far: 1.35 }), hour: 12.5 }, { ...frame({ x: best[1], y: 12, z: best[2], dist: 520, yaw: 1.75, pitch: 0.5, far: 1.3 }), hour: 16.8 }, { ...frame({ x: f[1], y: 4, z: f[2], dist: 60, yaw: f[3] + 0.6, pitch: 0.86, far: 1.3, oyp: 0.2 }), hour: litAt(f[3]) }];
     // Turn the short way round to the house
     for (let i = 1; i < 4; i++) while (keys[i].yaw - keys[i - 1].yaw > Math.PI) keys[i].yaw -= 2 * Math.PI; for (let i = 1; i < 4; i++) while (keys[i].yaw - keys[i - 1].yaw < -Math.PI) keys[i].yaw += 2 * Math.PI;
   };
@@ -47,9 +49,9 @@ function story(box) {
   const apply = () => {
     const i = Math.min(2, Math.floor(s)), t = still ? s - i : smooth(0.12, 0.88, s - i), a = keys[i], b = keys[i + 1], v = {}; if (!a) return;
     for (const k of VIEW) v[k] = k === 'dist' ? Math.exp(mix(Math.log(a[k]), Math.log(b[k]), t)) : mix(a[k], b[k], t);
-    const k = i + t; v.yaw += drift * (1 - smooth(0, 1, k)); v.sale = smooth(0.35, 0.9, k) * (1 - smooth(1.15, 1.6, k)); v.sold = smooth(1.4, 2, k) * (1 - smooth(2.15, 2.5, k)); v.clear = smooth(2.35, 2.7, k);
+    const k = i + t; v.yaw += drift * (1 - smooth(0, 1, k)); v.sale = smooth(0.35, 0.9, k) * (1 - smooth(1.15, 1.6, k)); if (asked) v.sale = Math.max(v.sale, 1 - smooth(0.05, 0.3, k)); v.sold = smooth(1.4, 2, k) * (1 - smooth(2.15, 2.5, k)); v.clear = smooth(2.35, 2.7, k);
     if (manual && Math.abs(goal - manual.s) > 0.35) manual = null; v.hour = manual ? mix(model.hour, manual.v, 0.25) : mix(a.hour, b.hour, t); if (k > 1.7) house(); else if (k < 1.5 && model.house) { model.fold(); model.drop(room); room = []; }
-    v.open = still ? +(k > 2.9) : smooth(2.72, 3, k); model.set(v); if (model.house) moveRooms(room, model.house); show(room, k > 2.96); show(sale, v.sale > 0.5); show(sold, v.sold > 0.7);
+    v.open = still ? +(k > 2.9) : smooth(2.72, 3, k); model.set(v); if (model.house) moveRooms(room, model.house); show(room, k > 2.96); sale.forEach((l, n) => { l.show = v.sale > 0.5 && (!asked || k > 0.35 || asked.has(`${id}-${n}`)); }); show(sold, v.sold > 0.7);
     if (!manual && Math.abs(v.hour - +$('[data-sun]', host).value) > 0.03) clockTo(v.hour);
   };
   const read = () => { const r = box.getBoundingClientRect(), p = clamp(-r.top / (r.height - innerHeight)); goal = Math.min(3, p * 3.35); if (still) goal = Math.round(goal); const n = Math.round(goal); if (n !== step) { says.forEach((e, i) => { e.style.setProperty('--way', i > n ? 1 : -1); e.classList.toggle('on', i === n); e.inert = i !== n; }); step = n; host.classList.toggle('away', n > 0); } model.wake(); };
@@ -71,7 +73,21 @@ function story(box) {
     } else { model.space = 0; model.flying = false; model.tone(); model.set({ ...only(k), yaw: k.yaw - 0.35, hour: k.hour }); if (scrollY < innerHeight / 2) await Promise.all([model.to({ rise: 1 }, 2600, (t) => t), model.to({ yaw: k.yaw }, 2600)]); else model.set({ rise: 1 }); }
     host.classList.remove('diving'); busy = false; read(); s = scrollY < innerHeight / 2 ? s : goal; weather.offer($('[data-now]', host), (v) => { manual = { v, s: goal }; clockTo(v); }, () => { manual = null; });
   };
-  $$('[data-go]', host).forEach((b) => b.addEventListener('click', async () => { if (busy || b.dataset.go === id) return; busy = true; id = b.dataset.go; home = id === box.dataset.place ? +box.dataset.feature : 0; $$('[data-go]', host).forEach((o) => o.setAttribute('aria-pressed', o === b)); b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: still ? 'auto' : 'smooth' }); show([...sale, ...sold], false); const d = await model.show(id).catch(() => null); if (d) { dress(d); await model.to({ rise: 1 }, 2000, (t) => t); } busy = false; model.wake(); }));
+  // A search in plain words: fly to each home that matches
+  const list = $('[data-matches]', host), press = () => $$('[data-go]', host).forEach((o) => o.setAttribute('aria-pressed', o.dataset.go === id)), idle = async () => { for (let i = 0; busy && i < 80; i++) await wait(100); };
+  const clear = async () => { if (!asked) return; asked = front = null; tour++; list.hidden = true; host.classList.remove('asking'); dispatchEvent(new Event('model:tone')); drift = 0; plan(model.d); busy = true; await model.to({ ...only(keys[0]), hour: keys[0].hour, sale: 0 }, 1600); busy = false; model.wake(); };
+  const fly = async (m, found) => {
+    const mine = ++tour; $$('.picks button', list).forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === m.id)); const at = found.indexOf(m);
+    $('.pick', list).replaceChildren(h('p', {}, h('b', {}, money(m.price)), ` ${m.beds} bed, ${m.baths} bath, ${m.sqft.toLocaleString('en-US')} sq ft`, h('br'), `${m.street}, ${m.name}`), h('div', { class: 'acts' }, h('a', { class: 'btn red', href: `${root}homes/${m.id}.html` }, 'Look inside'), found.length > 1 ? h('button', { type: 'button', class: 'btn', onclick: () => void fly(found[(at + 1) % found.length], found) }, 'Next home') : null));
+    busy = true; home = m.i; show([...sale, ...sold], false); model.place(); let d = model.d; if (model.id !== m.hood) { id = m.hood; press(); d = await model.show(id).catch(() => null); if (mine !== tour) return; if (!d) { busy = false; return; } void model.to({ rise: 1 }, 1700, (t) => t); }
+    const b = d.b[d.sale[m.i].b]; front = { ...frame({ x: b[1], y: 3, z: b[2], dist: 210, yaw: b[3] + 0.55, pitch: 0.52, ox: 0.2, far: 1.2, oyp: 0.22 }), hour: litAt(b[3]) }; drift = 0; manual = null; dress(d); sale.forEach((l, n) => { l.el.classList.toggle('chosen', n === m.i); l.show = asked.has(`${id}-${n}`); l.w = 0; });
+    await model.to({ ...only(front), hour: front.hour, sale: 1 }, 2400); if (mine !== tour) return; front.yaw = model.view.yaw; plan(d); clockTo(front.hour); s = goal; busy = false; model.wake();
+  };
+  addEventListener('homes:ask', (e) => {
+    if (!model || model.off || host.classList.contains('flat')) return; e.preventDefault(); const { found, said } = e.detail; if (goal > 0.1) scrollTo({ top: 0, behavior: 'instant' });
+    void idle().then(() => { asked = new Set(found.map((m) => m.id)); host.classList.add('asking'); dispatchEvent(new Event('model:tone')); list.hidden = false; list.replaceChildren(h('div', { class: 'said' }, h('p', { role: 'status' }, h('b', {}, `${found.length} ${found.length === 1 ? 'home' : 'homes'}`), ` ${said}`), h('button', { type: 'button', class: 'linkish', onclick: () => void clear() }, 'Clear')), h('div', { class: 'picks', role: 'group', 'aria-label': 'Homes that match' }, ...found.map((m) => h('button', { type: 'button', 'data-id': m.id, 'aria-label': `${money(m.price)}, ${m.street}, ${m.name}`, onclick: () => void fly(m, found) }, short(m.price)))), h('div', { class: 'pick' }), h('p', { class: 'fine' }, 'Sample listings.')); return fly(found[0], found); });
+  });
+  $$('[data-go]', host).forEach((b) => b.addEventListener('click', async () => { if (busy || b.dataset.go === id) return; if (asked) { asked = front = null; tour++; list.hidden = true; host.classList.remove('asking'); model.set({ sale: 0 }); } busy = true; id = b.dataset.go; home = id === box.dataset.place ? +box.dataset.feature : 0; $$('[data-go]', host).forEach((o) => o.setAttribute('aria-pressed', o === b)); b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: still ? 'auto' : 'smooth' }); show([...sale, ...sold], false); const d = await model.show(id).catch(() => null); if (d) { dress(d); await Promise.all([model.to({ rise: 1 }, 2000, (t) => t), model.to(only(keys[0]), 1400)]); drift = 0; } busy = false; model.wake(); }));
   return scene;
 }
 
@@ -92,14 +108,14 @@ const weather = {
 
 // ---- One home, opened up
 function home(host) {
-  const scene = { host }, buttons = $$('[data-view]', host); let view = 'open', doll, room = [], b, q, open = 0, spread = 0, turn = 0, busy = false; const clockTo = sunbar(host, null, (v) => model.set({ hour: v }));
+  const scene = { host }, buttons = $$('[data-view]', host); let view = 'open', doll, room = [], b, q, open = 0, spread = 0, turn = 0, busy = false; let near = 26; const clockTo = sunbar(host, null, (v) => model.set({ hour: v }));
   const views = () => { const r = b[3], top = Math.max(b[4], 5), two = doll.plan.tall ? 1 : 0; return {
     street: frame({ x: b[1], y: 2.6, z: b[2], dist: 44, yaw: r + 0.28, pitch: 0.12, far: 1.5, oyp: 0.12 }), open: frame({ x: b[1], y: two ? 7 : 4, z: b[2], dist: (two ? 74 : 54) * Math.max(1, doll.wide / 15), yaw: r + 0.6, pitch: 0.74, far: two ? 1.6 : 1.35, oyp: two ? 0.14 : 0.17 }),
     plan: frame({ x: b[1] + (two ? Math.cos(r) * (doll.wide + 1.5) / 2 : 0), y: 0, z: b[2] - (two ? Math.sin(r) * (doll.wide + 1.5) / 2 : 0), dist: (two ? 88 : 46) * Math.max(1, doll.wide / 15), yaw: r, pitch: 1.5707, far: two ? 1.8 : 1.55, oyp: 0.16 }), block: frame({ x: b[1], y: top, z: b[2], dist: 250, yaw: r + 0.5, pitch: 0.55, far: 1.3 }) }; };
   const look = async (name, ms = 1700) => {
-    view = name; buttons.forEach((o) => o.setAttribute('aria-pressed', o.dataset.view === name)); show(room, false); const mine = ++turn, roofless = name === 'open' || name === 'plan', from = [open, spread], goal = [roofless ? 1 : 0, name === 'plan' ? 1 : 0]; busy = true;
+    view = name; buttons.forEach((o) => o.setAttribute('aria-pressed', o.dataset.view === name)); show(room, false); const mine = ++turn, roofless = name === 'open' || name === 'plan', from = [open, spread], goal = [roofless ? 1 : 0, name === 'plan' ? 1 : 0]; busy = true; const nearTo = name === 'street' ? 56 : 26, nearFrom = near;
     void model.to({ ...only(views()[name]), clear: name === 'block' ? 0 : 1 }, ms); const t0 = performance.now(), len = still ? 0 : ms;
-    await new Promise((done) => { scene.tween = () => { const t = len ? clamp((performance.now() - t0) / len) : 1, k = ease(t); open = mix(from[0], goal[0], k); spread = mix(from[1], goal[1], k); set(); if (t >= 1 || mine !== turn) { scene.tween = null; done(); } else model.wake(); }; model.wake(); });
+    await new Promise((done) => { scene.tween = () => { const t = len ? clamp((performance.now() - t0) / len) : 1, k = ease(t); open = mix(from[0], goal[0], k); spread = mix(from[1], goal[1], k); near = mix(nearFrom, nearTo, k); model.u.uClear.value.z = near; set(); if (t >= 1 || mine !== turn) { scene.tween = null; done(); } else model.wake(); }; model.wake(); });
     if (mine !== turn) return; busy = false; moveRooms(room, doll); show(room, roofless); model.wake();
   };
   const set = () => { doll.spread(spread); model.open = -1; model.set({ open }); doll.roof.visible = spread < 0.5; };
@@ -108,8 +124,8 @@ function home(host) {
   let grab = null; host.addEventListener('pointerdown', (e) => { if (e.target === model.canvas || e.target.closest('.labels')) grab = [e.clientX, spin]; }); addEventListener('pointermove', (e) => { if (grab) { spin = grab[1] - (e.clientX - grab[0]) * 0.008; model.wake(); } }); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { grab = null; });
   scene.beat = (dt) => { scene.tween?.(); const k = 1 - Math.exp(-dt * 5), on = view === 'plan' ? 0 : 1; model.sway[0] += ((lean[0] + spin) * on - model.sway[0]) * k; model.sway[1] += (lean[1] * on - model.sway[1]) * k; if (on && Math.abs(lean[0] + spin - model.sway[0]) > 0.001) model.wake(); };
   scene.enter = async () => {
-    const d = model.id === host.dataset.place ? model.d : await model.show(host.dataset.place, { animate: false }); model.fold(); model.drop(room); q = d.sale[+host.dataset.house]; b = d.b[q.b]; doll = dollhouse(b, q, model.mat, model.depth); model.unfold(doll, q.b); model.u.uClear.value.set(b[1], b[2], 26, 1); room = rooms(host, doll);
-    const first = !host.classList.contains('ready'); model.set({ rise: 1, sale: 1, sold: 0, snow: 0, hour: 17.4 }); clockTo(17.4); open = first ? 0 : open; spread = 0; set(); if (first) { model.set(only(views().street)); model.draw(); host.classList.add('ready'); dispatchEvent(new Event('model:tone')); await wait(still ? 0 : 500); } void look(view, first ? 2400 : 0);
+    const d = model.id === host.dataset.place ? model.d : await model.show(host.dataset.place, { animate: false, yard: true }); model.fold(); model.drop(room); q = d.sale[+host.dataset.house]; b = d.b[q.b]; doll = dollhouse(b, q, model.mat, model.depth); model.unfold(doll, q.b); model.u.uClear.value.set(b[1], b[2], near = 56, 1); room = rooms(host, doll);
+    const first = !host.classList.contains('ready'); const day = litAt(b[3]); model.set({ rise: 1, sale: 1, sold: 0, snow: 0, hour: day }); clockTo(day); open = first ? 0 : open; spread = 0; set(); if (first) { model.set(only(views().street)); model.draw(); host.classList.add('ready'); dispatchEvent(new Event('model:tone')); await wait(still ? 0 : 500); } void look(view, first ? 2400 : 0);
   };
   buttons.forEach((o) => o.addEventListener('click', () => void look(o.dataset.view))); return scene;
 }

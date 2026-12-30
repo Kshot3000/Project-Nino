@@ -1,7 +1,10 @@
-// Turns one neighborhood's data into a scale model: ground, streets, houses and trees.
-import { IcosahedronGeometry, InstancedMesh, Matrix4, Color, Quaternion, ShapeUtils, Vector2, Vector3, ConeGeometry, BufferAttribute, CylinderGeometry } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Mesh3, col, rng, shade } from './mesh.js';
+// Turns one neighborhood's data into the ground, streets, houses and fences of a scale model. Runs in a worker.
+import earcut from 'three/src/extras/lib/earcut.js';
+import { Mesh3, col, rng, shade, twoFloors } from './mesh.js';
+
+/** Triangles of an outline with holes. Each ring is a list of [x, y]. */
+const cut = (rings) => { const holes = []; let n = 0; rings.forEach((r, i) => { if (i) holes.push(n); n += r.length; }); const t = earcut(rings.flat(2), holes), out = []; for (let i = 0; i < t.length; i += 3) out.push([t[i], t[i + 1], t[i + 2]]); return out; };
+const pairs = (f) => { const r = []; for (let i = 0; i < f.length; i += 2) r.push([f[i] / 10, f[i + 1] / 10]); return r; }, turnOf = (p) => p.reduce((a, q, i) => { const n = p[(i + 1) % p.length]; return a + q[0] * n[1] - n[0] * q[1]; }, 0);
 
 const WALL = ['#fbfaf7', '#f3f5f4', '#f7eddc', '#dfe8ec', '#e9ede2', '#e8b9a0', '#d99a80', '#f5f1ea'].map(col), ROOF = ['#7f90a6', '#a39085', '#a3b2c0', '#6c7e95', '#b8a394', '#8c9cad'].map(col);
 const DOOR = ['#e8452c', '#1f4e79', '#ffc93c', '#2f6b52', '#27313d'].map(col), GLASS = col('#6f8ea8'), WHITE = col('#ffffff'), BIG = ['#e6d9cb', '#d9a58c', '#eef0f0', '#cfd8de'].map(col);
@@ -22,12 +25,12 @@ export function ground(d) {
   }
   const flat = (list, y, c) => {
     for (const poly of list) {
-      const rings = poly.map((f) => { const r = []; for (let i = 0; i < f.length; i += 2) r.push(new Vector2(f[i] / 10, f[i + 1] / 10)); return r; });
+      const rings = poly.map(pairs);
       if (rings[0].length < 3) continue;
       const base = m.pos.length / 3, all = rings.flat();
-      for (const v of all) { m.pos.push(v.x, y, v.y); m.nor.push(0, 1, 0); m.col.push(...c); m.inf.push(delay(v.x, v.y), 0, -1, 0); }
-      for (const [a, b, e] of ShapeUtils.triangulateShape(rings[0], rings.slice(1))) {
-        const A = all[a], B = all[b], E = all[e], up = (B.x - A.x) * (E.y - A.y) - (B.y - A.y) * (E.x - A.x) < 0;
+      for (const v of all) { m.pos.push(v[0], y, v[1]); m.nor.push(0, 1, 0); m.col.push(...c); m.inf.push(delay(v[0], v[1]), 0, -1, 0); }
+      for (const [a, b, e] of cut(rings)) {
+        const A = all[a], B = all[b], E = all[e], up = (B[0] - A[0]) * (E[1] - A[1]) - (B[1] - A[1]) * (E[0] - A[0]) < 0;
         m.idx.push(base + a, base + (up ? b : e), base + (up ? e : b));
       }
     }
@@ -43,14 +46,14 @@ export function ground(d) {
 export function houses(d) {
   const m = new Mesh3(), tags = new Map(); d.sold.forEach((s) => tags.set(s[0], 2)); d.sale.forEach((s) => tags.set(s.b, 1));
   d.b.forEach((b, id) => {
-    const [k, x, z, r, h, rects, g, door] = b, R = rng(id * 131 + 7), dl = delay(x, z, R()), on = [dl, 0, id, 0], roofI = [dl, tags.get(id) ?? 0, id, 0];
+    const [k, x, z, r, h, rects, g, door, scan] = b, R = rng(id * 131 + 7), dl = delay(x, z, R()), on = [dl, 0, id, 0], roofI = [dl, tags.get(id) ?? 0, id, 0];
     m.place(x, z, r); m.info = on;
     const wall = WALL[Math.floor(R() ** 1.5 * WALL.length)], roof = ROOF[Math.floor(R() * ROOF.length)];
     if (k === 4 || !rects.length) return big(m, b, BIG[Math.floor(R() * BIG.length)], on, R);
-    const area = rects.map((q) => (q[2] - q[0]) * (q[3] - q[1])), main = area.indexOf(Math.max(...area)), tall = k === 2 ? Math.max(6, h - 1.5) : h > 5.7 ? 5.7 : k === 1 ? 2.4 : 2.95, hip = R() < 0.35;
+    const area = rects.map((q) => (q[2] - q[0]) * (q[3] - q[1])), main = area.indexOf(Math.max(...area)), tall = k === 2 ? Math.max(6, h - 1.5) : k === 1 ? 2.4 : twoFloors(rects, h, scan) ? 5.7 : 2.95, hip = R() < 0.35;
     rects.forEach((q, i) => {
-      const s = Math.min(q[2] - q[0], q[3] - q[1]), eave = i !== main && tall > 5 && k === 0 && area[i] < area[main] * 0.5 ? 2.95 : tall, rise = Math.min(s * 0.42, Math.max(s * 0.24, i === main ? h - eave : 0));
-      m.box(q[0], 0, q[1], q[2], eave, q[3], wall, 'yY'); m.roof(q, eave, rise, hip, roof, k === 1 ? wall : WHITE, 0.45, roofI, on);
+      const o = scan?.[i], s = Math.min(q[2] - q[0], q[3] - q[1]), eave = o ? Math.max(k === 1 ? 2.3 : 2.7, o[0]) : i !== main && tall > 5 && k === 0 && area[i] < area[main] * 0.5 ? 2.95 : tall, rise = o ? Math.max(o[3] === 2 ? 0.25 : 0.5, o[1] - eave) : Math.min(s * 0.42, Math.max(s * 0.24, i === main ? h - eave : 0));
+      m.box(q[0], 0, q[1], q[2], eave, q[3], wall, 'yY'); m.roof(q, eave, rise, o ? o[3] === 1 : hip, roof, k === 1 ? wall : WHITE, 0.45, roofI, on, o ? o[2] : undefined);
       if (k === 1) return;
       const floors = Math.max(1, Math.round(eave / 2.85));
       for (const [ax, at, dir, a, c] of [[0, q[3], 1, q[0], q[2]], [0, q[1], -1, q[0], q[2]], [1, q[2], 1, q[1], q[3]], [1, q[0], -1, q[1], q[3]]]) {
@@ -70,34 +73,21 @@ export function houses(d) {
 }
 
 function big(m, b, c, on, R) {
-  const f = b[8]; if (!f) return; const h = Math.max(3.4, b[4]), pts = []; for (let i = 0; i < f.length; i += 2) pts.push(new Vector2(f[i] / 10, f[i + 1] / 10));
-  if (ShapeUtils.area(pts) < 0) pts.reverse();
+  const f = b[9]; if (!f) return; const h = Math.max(3.4, b[4]), pts = pairs(f);
+  if (turnOf(pts) < 0) pts.reverse();
   pts.forEach((p, i) => {
-    const q = pts[(i + 1) % pts.length], l = Math.hypot(q.x - p.x, q.y - p.y); if (l < 0.3) return;
-    const n = [(q.y - p.y) / l, 0, -(q.x - p.x) / l], low = shade(c, 0.84); m.face([[p.x, 0, p.y], [q.x, 0, q.y], [q.x, h, q.y], [p.x, h, p.y]], n, [low, low, c, c]);
+    const q = pts[(i + 1) % pts.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < 0.3) return;
+    const n = [(q[1] - p[1]) / l, 0, -(q[0] - p[0]) / l], low = shade(c, 0.84); m.face([[p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], h, q[1]], [p[0], h, p[1]]], n, [low, low, c, c]);
     const count = Math.floor(l / 4.5), floors = Math.floor(h / 3.3);
-    for (let y = 0; y < floors; y++) for (let j = 0; j < count; j++) { const t = (j + 0.5) / count, at = (s) => [p.x + (q.x - p.x) * t + ((q.x - p.x) / l) * s + n[0] * 0.1, p.y + (q.y - p.y) * t + ((q.y - p.y) / l) * s + n[2] * 0.1], [ax, az] = at(-1.2), [bx, bz] = at(1.2), Y = y * 3.3 + 1; m.face([[ax, Y, az], [bx, Y, bz], [bx, Y + 1.5, bz], [ax, Y + 1.5, az]], n, GLASS, [on[0], 0, on[2], R() < 0.5 ? 0.6 : 0]); }
+    for (let y = 0; y < floors; y++) for (let j = 0; j < count; j++) { const t = (j + 0.5) / count, at = (s) => [p[0] + (q[0] - p[0]) * t + ((q[0] - p[0]) / l) * s + n[0] * 0.1, p[1] + (q[1] - p[1]) * t + ((q[1] - p[1]) / l) * s + n[2] * 0.1], [ax, az] = at(-1.2), [bx, bz] = at(1.2), Y = y * 3.3 + 1; m.face([[ax, Y, az], [bx, Y, bz], [bx, Y + 1.5, bz], [ax, Y + 1.5, az]], n, GLASS, [on[0], 0, on[2], R() < 0.5 ? 0.6 : 0]); }
   });
-  const base = m.pos.length / 3; for (const [Y] of [[h]]) for (const p of pts) { const t = m.at; m.pos.push(t.x + p.x * t.c + p.y * t.s, Y, t.z - p.x * t.s + p.y * t.c); m.nor.push(0, 1, 0); m.col.push(...shade(WHITE, 0.93)); m.inf.push(...on); }
-  for (const [i, j, k] of ShapeUtils.triangulateShape(pts, [])) m.idx.push(base + i, base + k, base + j);
+  const base = m.pos.length / 3; for (const [Y] of [[h]]) for (const p of pts) { const t = m.at; m.pos.push(t.x + p[0] * t.c + p[1] * t.s, Y, t.z - p[0] * t.s + p[1] * t.c); m.nor.push(0, 1, 0); m.col.push(...shade(WHITE, 0.93)); m.inf.push(...on); }
+  for (const [i, j, k] of cut([pts])) m.idx.push(base + i, base + k, base + j);
 }
 
-function blob(seed, detail, sx, sy, y) {
-  const g = new IcosahedronGeometry(1, detail), p = g.attributes.position, R = (x, y0, z) => 1 + 0.16 * Math.sin(x * 5 + seed) * Math.cos(z * 4 + y0 * 3 + seed);
-  for (let i = 0; i < p.count; i++) { const v = new Vector3().fromBufferAttribute(p, i), k = R(v.x, v.y, v.z); p.setXYZ(i, v.x * k * sx, v.y * k * sy + y, v.z * k * sx); }
-  g.computeVertexNormals(); const n = g.attributes.normal; for (let i = 0; i < p.count; i++) { const v = new Vector3(p.getX(i) / sx, (p.getY(i) - y) / sy, p.getZ(i) / sx).normalize(); n.setXYZ(i, v.x, v.y, v.z); } return g;
-}
-const tint = (g, lo, hi) => { const p = g.attributes.position, c = new Float32Array(p.count * 3); g.computeBoundingBox(); const { min, max } = g.boundingBox; for (let i = 0; i < p.count; i++) { const t = (p.getY(i) - min.y) / (max.y - min.y), k = lo + (hi - lo) * t; c.set([k, k, k], i * 3); } g.setAttribute('color', new BufferAttribute(c, 3)); return g.index ? g.toNonIndexed() : g; };
-export function trees(d, mat, depth, share, near) {
-  const trunk = () => tint(new CylinderGeometry(0.22, 0.3, 3, 5, 1, true).translate(0, 1.5, 0), 0.42, 0.42);
-  const leafy = mergeGeometries([trunk(), tint(blob(1, near ? 2 : 1, 3.1, 2.9, 5.4), 0.74, 1.08), ...(near ? [tint(blob(4, 1, 2, 1.9, 7).translate(1.2, 0, 0.7), 0.82, 1.1)] : [])]);
-  const fir = mergeGeometries([trunk(), ...[[2.6, 4.4, 3.4], [2, 3.8, 5.8], [1.3, 3, 8]].map(([r, h, y]) => tint(new ConeGeometry(r, h, 7, 1, true).translate(0, y, 0), 0.6, 1))]);
-  const greens = ['#7fb95a', '#93c566', '#6aa955', '#a3cd70', '#8abd5f'].map((c) => new Color(c)), firs = ['#549471', '#5fa178'].map((c) => new Color(c)), groups = [[], []];
-  d.t.forEach((t, i) => { if ((i * 0.61803) % 1 < share) groups[t[2] === 3 ? 1 : 0].push([t, i]); });
-  const M = new Matrix4(), Q = new Quaternion(), up = new Vector3(0, 1, 0);
-  return [leafy, fir].map((g, k) => {
-    const list = groups[k], mesh = new InstancedMesh(g, mat, list.length); mesh.customDepthMaterial = depth;
-    list.forEach(([t, i], n) => { const R = rng(i + 5), s = t[3] * (0.78 + R() * 0.3), pal = k ? firs : greens; mesh.setMatrixAt(n, M.compose(new Vector3(t[0], 0, t[1]), Q.setFromAxisAngle(up, R() * 6.3), new Vector3(s, s * (0.88 + R() * 0.3), s))); mesh.setColorAt(n, pal[Math.floor(R() * pal.length)]); });
-    mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; return mesh;
-  }).filter((m) => m.count);
+/** Fences and hedges on the real lot lines: [kind, x, z, turn, width] five numbers at a time. */
+export function fences(list) {
+  const m = new Mesh3(), looks = [[1.8, 1.21, 0.05, col('#cdb497')], [1.05, 1.21, 0.05, col('#ffffff')], [1.3, 1.1, 0.42, col('#7ba95f')], [1.8, 0.6, 0.05, col('#cdb497')]];
+  for (let i = 0; i < list.length; i += 5) { const [tall, half, deep, c] = looks[list[i]], x = list[i + 1] / 10, z = list[i + 2] / 10, w = (half * list[i + 4]) / 100; m.place(x, z, list[i + 3] / 100); m.info = [delay(x, z, 0.5), 0, 1e6, 0]; m.box(-w, 0, -deep, w, tall, deep, c, 'yxX'); }
+  return m.build();
 }

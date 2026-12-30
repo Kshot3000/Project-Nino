@@ -1,10 +1,15 @@
 // The scale model: one neighborhood on a base, lit by the real sun, drawn only when something changes.
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DynamicDrawUsage, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, Quaternion, RGBADepthPacking, Scene, ShaderMaterial, SphereGeometry, Vector3, Vector4, WebGLRenderer } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALF, ground, houses, out, trees } from './town.js';
+import { trees } from './trees.js';
+import Builder from './town.worker.js?worker';
 import { clamp, colors, css, ease, mix, smooth, sun } from './sky.js';
 
 const UP = new Vector3(0, 1, 0), box = (a, b, c, d, e, f, color) => { const g = new BoxGeometry(d - a, e - b, f - c).translate((a + d) / 2, (b + e) / 2, (c + f) / 2), k = new Color(color), n = g.attributes.position.count, v = new Float32Array(n * 3); for (let i = 0; i < n; i++) v.set([k.r, k.g, k.b], i * 3); g.setAttribute('color', new BufferAttribute(v, 3)); return g; };
+
+const HALF = 560;
+/** Plain arrays to something the graphics card can draw. */
+export const solid = ({ index, ...parts }) => { const g = new BufferGeometry(); for (const [k, a] of Object.entries(parts)) g.setAttribute(k, new BufferAttribute(a, k === 'aInfo' ? 4 : 3)); return g.setIndex(new BufferAttribute(index, 1)); };
 
 export class Model {
   /** host: the element the picture fills. "sky" gets the page colors as CSS variables. */
@@ -52,13 +57,17 @@ export class Model {
   /** Moves the picture to another part of the page. */
   adopt(host, sky = host) { if (host === this.host) return; this.sizes.disconnect(); this.eyes.disconnect(); this.host = host; this.sky = sky; host.prepend(this.canvas); this.sizes.observe(host); this.eyes.observe(host); this.night = undefined; this.lit = false; this.resize(); }
   /** Loads a neighborhood's data once and builds its meshes. */
-  data(id) { if (!this.cache.has(id)) this.cache.set(id, fetch(`${this.base}model/${id}.json`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })); return this.cache.get(id); }
-  async show(id, { animate = true } = {}) {
-    const turn = this.turn = (this.turn ?? 0) + 1, d = await this.data(id); if (turn !== this.turn) return null;
+data(id, yard) {
+    const key = id + (yard ? '+' : ''), full = (f) => new URL(`${this.base}model/${f}.json`, location.href).href;
+    if (!this.cache.has(key)) this.cache.set(key, new Promise((ok, no) => { const w = new Builder(), end = () => { w.terminate(); }; w.onmessage = ({ data }) => { end(); if (data.error) { this.cache.delete(key); no(new Error(data.error)); } else ok(data); }; w.onerror = (e) => { end(); this.cache.delete(key); no(e); }; w.postMessage({ url: full(id), yard: yard && full(`${id}-yard`) }); }));
+    return this.cache.get(key);
+  }
+  async show(id, { animate = true, yard = !this.small } = {}) {
+    const turn = this.turn = (this.turn ?? 0) + 1, { d, parts } = await this.data(id, yard); if (turn !== this.turn) return null;
     if (this.town && animate && !this.still) await this.to({ rise: 0 }, 520); if (turn !== this.turn) return null;
     this.town?.forEach((o) => { this.scene.remove(o); o.geometry.dispose(); o.dispose?.(); }); this.fold();
-    const g = new Mesh(ground(d), this.mat), h = new Mesh(houses(d), this.mat); h.customDepthMaterial = this.depth; g.receiveShadow = h.receiveShadow = h.castShadow = true;
-    this.town = [g, h, ...trees(d, this.treeMat, this.treeDepth, this.small ? 0.5 : 0.72, !this.small), ...this.pins(d), ...this.traffic(d)]; this.town.forEach((o) => { o.frustumCulled = false; this.scene.add(o); }); this.d = d; this.id = id; this.fitted = null;
+    const solids = parts.map((p, i) => { const o = new Mesh(solid(p), this.mat); o.receiveShadow = true; if (i) { o.castShadow = true; o.customDepthMaterial = this.depth; } return o; });
+    this.town = [...solids, ...trees(d, this.treeMat, this.treeDepth, this.small ? 0.5 : 0.72, !this.small), ...this.pins(d), ...this.traffic(d)]; this.town.forEach((o) => { o.frustumCulled = false; this.scene.add(o); }); this.d = d; this.id = id; this.fitted = null;
     this.set({ rise: 0 }); this.wake(); return d;
   }
   /** A stick and ball over each recorded sale; taller means a higher price. */
@@ -160,4 +169,4 @@ export class Model {
   }
   skipDive() { if (!this.dive) return; this.diving = this.hold = this.flying = false; this.space = 0; if (this.cover) this.scene.remove(this.cover); this.dive.maps.forEach((m) => { m.material.uniforms.map.value.dispose(); m.geometry.dispose(); }); this.dive = null; this.tone(); this.wake(); }
 }
-export { out, ease };
+export { ease };

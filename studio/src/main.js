@@ -10,7 +10,7 @@ const params = new URLSearchParams(location.search), keep = { get(k) { try { ret
 // ---- Header and menu
 const top = $('.top'), burger = $('.burger'), sheet = $('#sheet'), menu = (on) => { document.body.classList.toggle('menu', on); sheet.classList.toggle('on', on); sheet.inert = !on; burger.setAttribute('aria-expanded', on); document.documentElement.style.overflow = on ? 'hidden' : ''; };
 burger.addEventListener('click', () => menu(sheet.inert)); addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheet.inert) { menu(false); burger.focus(); } });
-const stages = $$('.stage'), bar = () => { const over = stages.find((s) => { const r = s.getBoundingClientRect(); return r.top <= 40 && r.bottom > 40; }) ?? ($('.opener')?.getBoundingClientRect().bottom > 40 ? $('.opener') : null); const deep = over?.closest('.story') && -over.closest('.story').getBoundingClientRect().top > innerHeight * 0.45; const gone = over?.matches('.night') && over.getBoundingClientRect().top < -60; top.classList.toggle('solid', !over || !!deep || gone || over.matches('.ready,.value')); top.classList.toggle('lite', !!over && (over.matches('.opener,.night') || over.hasAttribute('data-night') || over.matches('.house:not(.ready)'))); };
+const stages = $$('.stage'), bar = () => { const over = stages.find((s) => { const r = s.getBoundingClientRect(); return r.top <= 40 && r.bottom > 40; }) ?? ($('.opener')?.getBoundingClientRect().bottom > 40 ? $('.opener') : null); const deep = over?.closest('.story') && -over.closest('.story').getBoundingClientRect().top > innerHeight * 0.45; const gone = over?.matches('.night') && over.getBoundingClientRect().top < -60; top.classList.toggle('solid', !over || !!deep || gone || over.matches('.ready,.value,.asking')); top.classList.toggle('lite', !!over && (over.matches('.opener,.night') || over.hasAttribute('data-night') || over.matches('.house:not(.ready)'))); };
 if (document.body.classList.contains('over')) { addEventListener('scroll', bar, { passive: true }); addEventListener('model:tone', bar); bar(); }
 
 // ---- Contact
@@ -37,15 +37,21 @@ document.addEventListener('click', (e) => { const b = e.target.closest('[data-sa
 document.addEventListener('click', (e) => { const a = e.target.closest('.home a'); if (a) $('.pic', a).style.viewTransitionName = `h-${a.closest('.home').dataset.id}`; }, true);
 addEventListener('pageshow', (e) => { if (e.persisted) $$('.pic').forEach((p) => { p.style.viewTransitionName = ''; }); });
 
-// ---- Home filters
+// ---- Home filters. A search in plain words can ask for more than the form holds, and shows those wishes as chips.
+const extra = Object.fromEntries(['min', 'baths', 'sqft', 'near', 'type'].filter((k) => params.get(k)).map((k) => [k, params.get(k)])); let list72; export const homes = () => (list72 ??= fetch(`${root}data/homes.json`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch((e) => { list72 = undefined; throw e; }));
 const F = $('#filters'), cards = F ? $$('#results .home') : [];
 function filter() {
   if (!F) return; const hood = $('#f-hood').value, max = +$('#f-max').value || Infinity, beds = +$('#f-beds').value, only = $('#f-saved').checked, sort = $('#f-sort').value, key = sort.replace('-', ''), dir = sort[0] === '-' ? -1 : 1; let n = 0;
-  for (const c of [...cards].sort((a, b) => dir * (a.dataset[key] - b.dataset[key]))) { const d = c.dataset, on = (!hood || d.hood === hood) && +d.price <= max && +d.beds >= beds && (!only || saved.has(d.id)); c.hidden = !on; n += on; $('#results').append(c); }
+  for (const c of [...cards].sort((a, b) => dir * (a.dataset[key] - b.dataset[key]))) { const d = c.dataset, on = (!hood || d.hood === hood) && (!extra.where || d.town === extra.where) && +d.price >= +(extra.min ?? 0) && +d.baths >= +(extra.baths ?? 0) && +d.sqft >= +(extra.sqft ?? 0) && (extra.near !== 'train' || (+d.train && +d.train < 1207)) && (!extra.type || extra.type === 'House') && +d.price <= max && +d.beds >= beds && (!only || saved.has(d.id)); c.hidden = !on; n += on; $('#results').append(c); }
   $('#count').textContent = `${n} ${n === 1 ? 'home' : 'homes'}`; $('#none').hidden = n > 0; $('#none').textContent = only && !saved.size ? 'You haven’t saved any homes yet. Use the heart on a home to keep it here.' : 'No homes match. Try a higher price or another neighborhood.'; $('#send-saved').hidden = !saved.size;
 }
 if (F) { F.addEventListener('input', () => (document.startViewTransition && !still && cards.length < 30 ? document.startViewTransition(filter) : filter())); F.addEventListener('submit', (e) => e.preventDefault()); $('#send-saved').addEventListener('click', () => openAsk(`My saved homes: ${cards.filter((c) => saved.has(c.dataset.id)).map((c) => `${$('.soft', c).textContent} (${$('b', c).textContent})`).join('; ')}`)); }
-if (F) for (const [k, id] of [['where', '#f-hood'], ['max', '#f-max'], ['beds', '#f-beds']]) if (params.has(k)) { const e = $(id), v = params.get(k), o = [...e.options]; const hit = k === 'max' ? o.filter((x) => +x.value && +x.value >= +v)[0] : o.find((x) => x.value === v); if (hit) e.value = hit.value; }
+if (F) for (const [k, id] of [['where', '#f-hood'], ['max', '#f-max'], ['beds', '#f-beds']]) if (params.has(k)) { const e = $(id), v = params.get(k), o = [...e.options]; const hit = k === 'max' ? o.filter((x) => +x.value && +x.value >= +v)[0] : o.find((x) => x.value === v); if (hit) e.value = hit.value; else if (k === 'where') extra.where = v; }
+const wishes = async () => {
+  const box = $('#asked'), keys = Object.keys(extra); box.hidden = !keys.length; if (!keys.length) return; const [{ places }, { parts }] = await Promise.all([homes(), import('./ask.js')]);
+  box.replaceChildren(...parts(extra, places).map(([k, words]) => h('button', { type: 'button', 'aria-label': `Remove: ${words}`, onclick: () => { delete extra[k]; void wishes(); filter(); } }, words, h('span', { 'aria-hidden': 'true' }, '×')))); box.hidden = !box.children.length;
+};
+if (F) wishes().catch(() => {});
 paint(); filter();
 
 // ---- Numbers
@@ -61,18 +67,20 @@ const L = $('[data-lookup]');
 if (L) {
   const q = $('#q'), hits = $('#hits'), only = 'only' in L.dataset; let list = [], at = -1, turn = 0;
   const close = () => { hits.hidden = true; q.setAttribute('aria-expanded', 'false'); q.removeAttribute('aria-activedescendant'); at = -1; };
-  const go = (m) => { close(); if (m.href) { location.href = root + m.href; return; } q.value = m.rec[0]; q.blur(); if (only) { history.replaceState(null, '', `?address=${encodeURIComponent(m.rec[0])}`); dispatchEvent(new CustomEvent('home:found', { detail: m.rec })); } else location.href = `${root}home-value.html?address=${encodeURIComponent(m.rec[0])}`; };
+  const go = (m) => { close(); if (m.ask) { openAsk(); return; } if (m.found && !dispatchEvent(new CustomEvent('homes:ask', { cancelable: true, detail: m }))) { q.blur(); return; } if (m.href) { location.href = root + m.href; return; } q.value = m.rec[0]; q.blur(); if (only) { history.replaceState(null, '', `?address=${encodeURIComponent(m.rec[0])}`); dispatchEvent(new CustomEvent('home:found', { detail: m.rec })); } else location.href = `${root}home-value.html?address=${encodeURIComponent(m.rec[0])}`; };
   const find = async () => {
     const w = words(q.value), mine = ++turn; if (!w.length || w.join('').length < 2) { list = []; close(); return; }
     let d; try { d = await records(); } catch { if (mine === turn) { list = []; hits.replaceChildren(h('li', {}, 'The search didn’t load. Check your connection and try again.')); hits.hidden = false; } return; } if (mine !== turn) return;
+    const said = only ? [] : await import('./ask.js').then((m) => m.answer(q.value)).catch(() => []); if (mine !== turn) return;
     const ok = (s) => { const t = s.toLowerCase().split(' '); return w.every((x) => (/^\d+$/.test(x) ? t[0].startsWith(x) : t.some((y) => y.startsWith(x)))); };
     const places = only ? [] : [...d.towns.filter((t) => ok(t[1])).map((t) => ({ text: t[1], sub: 'Town guide', href: `towns/${t[0]}.html` })), ...d.hoods.filter((x) => ok(x[1])).map((x) => ({ text: x[1], sub: 'Neighborhood', href: `neighborhoods/${x[0]}.html` }))];
-    list = [...places, ...d.homes.filter((r) => ok(r[0])).slice(0, 8).map((r) => ({ text: r[0], sub: `${d.hoods[r[1]][1]}${r[9][0] ? `, sold ${month(r[9][0][0])}` : ''}`, rec: r }))].slice(0, 8); at = -1;
-    hits.replaceChildren(...(list.length ? list.map((m, i) => h('li', { role: 'option', id: `hit-${i}`, 'aria-selected': 'false', onpointerdown: (e) => e.preventDefault(), onclick: () => go(m) }, m.text, h('small', {}, m.sub))) : [h('li', {}, 'Nothing found. We cover streets in eight neighborhoods so far.')])); hits.hidden = false; q.setAttribute('aria-expanded', 'true');
+    list = [...said, ...places, ...d.homes.filter((r) => ok(r[0])).slice(0, 8).map((r) => ({ text: r[0], sub: `${d.hoods[r[1]][1]}${r[9][0] ? `, sold ${month(r[9][0][0])}` : ''}`, rec: r }))].slice(0, 8); at = -1;
+    hits.replaceChildren(...(list.length ? list.map((m, i) => h('li', { role: 'option', id: `hit-${i}`, 'aria-selected': 'false', onpointerdown: (e) => e.preventDefault(), onclick: () => go(m) }, m.text, h('small', {}, m.sub))) : [h('li', {}, only ? 'Nothing found. We cover streets in eight neighborhoods so far.' : 'Nothing found. Try “3 bedrooms under $450K”, or a street in one of our eight neighborhoods.')])); hits.hidden = false; q.setAttribute('aria-expanded', 'true');
   };
-  q.addEventListener('focus', () => records().catch(() => {}), { once: true }); q.addEventListener('input', find); q.addEventListener('blur', close);
+  q.addEventListener('focus', () => { records().catch(() => {}); if (!only) { homes().catch(() => {}); import('./ask.js').catch(() => {}); } }, { once: true }); q.addEventListener('input', find); q.addEventListener('blur', close);
   q.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && list.length) { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : list.length - (at < 0 ? 0 : 1))) % list.length; [...hits.children].forEach((c, i) => c.setAttribute('aria-selected', String(i === at))); q.setAttribute('aria-activedescendant', `hit-${at}`); hits.children[at].scrollIntoView({ block: 'nearest' }); } });
   L.addEventListener('submit', async (e) => { e.preventDefault(); const pick = at; await find(); if (list.length) go(list[Math.max(0, pick)]); });
+  $$('[data-try]').forEach((b) => b.addEventListener('click', async () => { q.value = b.textContent; await find(); if (list.length) go(list[0]); }));
   if (only && params.get('address')) { q.value = params.get('address'); records().then((d) => { const r = d.homes.find((x) => x[0] === q.value); if (r) window.homeFound = r; if (r) dispatchEvent(new CustomEvent('home:found', { detail: r })); else void find(); }).catch(() => {}); }
 }
 
