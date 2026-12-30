@@ -6,7 +6,7 @@ import { Batch, rgb, type V3 } from './batch';
 import { buildHouses } from './houses';
 import type { Materials } from './materials';
 import { textTexture } from './textures';
-import { Props, type Models, type Prop } from './props';
+import { Props, YARD, type Models, type Prop } from './props';
 import { Trees, type TreeModels } from './trees';
 
 const Y = { lawn: 0.1, road: 0, walk: 0.13, drive: 0.115, pitch: 0.11, water: -0.35, ballast: 0.16 };
@@ -121,20 +121,20 @@ export interface Ray { o: THREE.Vector3; d: THREE.Vector3 }
 
 export class Place {
   readonly group = new THREE.Group(); readonly tracks: { name: string; cls: string; t: Track }[];
-  private trees: Trees; private moving: { t: Track; d: number; v: number; dir: 1 | -1; p?: Prop }[] = []; private fleet: Prop[] = []; private doors: Prop[]; private simple: THREE.InstancedMesh[] = []; private props: Props; private reach: number; private train?: { m: THREE.InstancedMesh; t: Track; d: number };
+  private lines?: THREE.LineSegments; private wire = new THREE.LineBasicMaterial({ color: '#22262a', transparent: true, opacity: 0.75 }); private trees: Trees; private moving: { t: Track; d: number; v: number; dir: 1 | -1; p?: Prop }[] = []; private fleet: Prop[] = []; private doors: Prop[]; private yard: Prop[] = []; private simple: THREE.InstancedMesh[] = []; private props: Props; private reach: number; private train?: { m: THREE.InstancedMesh; t: Track; d: number };
   private lampGlow?: THREE.Points; private pools?: THREE.Mesh; readonly lawn: THREE.Mesh; private own: THREE.Texture[] = [];
 
   constructor(readonly data: PlaceData, private m: Materials, q: Quality, trainStation: boolean, models: TreeModels | null, props: Models) {
     const d = data, g = this.group, r = rng(d.buildings.length); g.position.set(d.x, 0, d.z);
-    this.lawn = flat(d.lawn, Y.lawn, 4, m.lawn);
-    g.add(this.lawn, flat(d.road, Y.road, 6, m.road), flat(d.walk, Y.walk, 3, m.walk), flat(d.drive, Y.drive, 6, m.drive), flat(d.pitch, Y.pitch, 4, m.pitch), flat(d.water, Y.water, 1, m.water), flat(d.ballast, Y.ballast, 1.5, m.ballast));
+    this.lawn = flat(d.lawn, Y.lawn, 1.6, m.lawn);
+    g.add(this.lawn, flat(d.road, Y.road, 3, m.road), flat(d.walk, Y.walk, 2.5, m.walk), flat(d.drive, Y.drive, 3, m.drive), flat(d.pitch, Y.pitch, 4, m.pitch), flat(d.water, Y.water, 1, m.water), flat(d.ballast, Y.ballast, 1.5, m.ballast));
     const add = (geo: THREE.BufferGeometry, mat: THREE.Material, cast = false) => { const x = new THREE.Mesh(geo, mat); x.receiveShadow = true; x.castShadow = cast; g.add(x); return x; };
     add(curbs(d.curb, d.half), m.trim); add(markings(d), m.paint);
     this.tracks = d.lines.map(([name, cls, p]) => ({ name, cls, t: new Track(p) })).filter((x) => x.t.length > 20);
     const older = ['downtown-palatine', 'arlington-heights', 'mount-prospect'].includes(d.id), h = buildHouses(d.buildings, d.half, m, q, older, d.id.length * 1009);
     g.add(h.group); this.trees = new Trees(d.trees, h.shrubs, m, q, models); g.add(this.trees.group);
     this.doors = h.doors; this.reach = q.mobile ? 45 : 110; this.props = new Props(props, [...props.keys()], q.mobile ? 24 : 90); g.add(this.props.group);
-    this.furniture(r); this.rails(trainStation); this.cars(r, q);
+    this.yards(); this.furniture(r); this.rails(trainStation); this.cars(r, q);
   }
 
   private furniture(r: () => number) {
@@ -201,9 +201,29 @@ export class Place {
   }
   private nearRoad(x: number, z: number) { return this.tracks.some((t) => t.cls === 'residential' && t.t.nearest(x, z).off < 4.2); }
 
+  sharp(on: boolean) { this.trees.sharp(on); }
   setSeason(s: Season) { this.trees.setSeason(s); }
 
+  /** Fences, hedges, patios, hydrants and power lines from tools/yards.py. */
+  private yards() {
+    const wood = ['#c9c2b8', '#b3ada3', '#d8c4a6', '#a89c8e'].map((c) => new THREE.Color(c)), tones: Record<string, string[]> = { patio_set: ['#ffffff', '#c9d8c0', '#e3b9a0', '#9fb4c8'], trash_bin: ['#ffffff', '#8fb0d6', '#9cc79a'], kids_bike: ['#ffffff', '#ffb0a0', '#a9d0ff'] }, white = new THREE.Color('#fff');
+    for (const [k, x, z, a, w] of this.data.yard ?? []) {
+      // One tone for a whole yard, so a fence doesn't change colour from panel to panel
+      const kind = YARD[k]!, lot = Math.abs(Math.floor(x / 30) * 7 + Math.floor(z / 30) * 13), t = tones[kind]; this.yard.push({ kind, x, y: 0.02, z, a, w, color: kind === 'fence_privacy' || kind === 'fence_gate' ? wood[lot % 4]! : t ? new THREE.Color(t[lot % t.length]) : white });
+    }
+    // Four wires between poles, with the sag real ones have
+    const pts: number[] = [];
+    for (const row of this.data.wires ?? []) for (let i = 1; i < row.length; i++) {
+      const [ax, az, aa] = row[i - 1]!, [bx, bz, ba] = row[i]!, flip = Math.cos(aa - ba) < 0 ? -1 : 1;
+      for (const o of [-1.08, -0.55, 0.55, 1.08]) for (let s = 0; s < 8; s++) for (const t of [s / 8, (s + 1) / 8]) {
+        const x0 = ax + Math.cos(aa) * o, z0 = az - Math.sin(aa) * o, x1 = bx + Math.cos(ba) * o * flip, z1 = bz - Math.sin(ba) * o * flip; pts.push(x0 + (x1 - x0) * t, 10.15 - 4 * 0.75 * t * (1 - t), z0 + (z1 - z0) * t);
+      }
+    }
+    if (pts.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); const l = new THREE.LineSegments(g, this.wire); this.group.add(l); this.lines = l; }
+  }
+
   update(dt: number, cam: THREE.Vector3, night: number) {
+    if (this.lines) this.lines.visible = cam.y < 90;
     const local = cam.clone().sub(this.group.position), mat = new THREE.Matrix4(); this.trees.update(local);
     this.moving.forEach((c) => {
       c.d += c.v * dt * c.dir; if (c.d < 0 || c.d > c.t.length) c.dir = c.d < 0 ? 1 : -1;
@@ -212,8 +232,10 @@ export class Place {
     // Detailed models close by, simple shapes further off
     const R = this.reach, P = this.props, near = (p: Prop) => Math.hypot(p.x - local.x, local.y, p.z - local.z) < R, count = [0, 0]; P.begin();
     for (const p of this.doors) if (near(p)) P.put(p);
+    // Poles are tall and fences long, so they show from further away
+    for (const p of this.yard) { const d = Math.hypot(p.x - local.x, local.y, p.z - local.z); if (d < (p.kind === 'utility_pole' ? R * 3 : p.kind.startsWith('fence') ? R * 1.6 : R)) P.put(p); }
     for (const p of this.fleet) if (!near(p) || !P.put(p)) { const k = p.kind === 'sedan' ? 0 : 1, im = this.simple[k]!; im.setMatrixAt(count[k]!, mat.makeRotationY(p.a).setPosition(p.x, p.y, p.z)); im.setColorAt(count[k]!, p.color); count[k]!++; }
-    P.end(); this.simple.forEach((im, k) => { im.count = count[k]!; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; });
+    P.end(); this.simple.forEach((im, k) => { im.castShadow = cam.y > 40; im.count = count[k]!; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; });
     if (this.train) { const t = this.train, L = t.t.length + 700; t.d = (t.d + dt * 17) % L; for (let i = 0; i < 6; i++) { const s = t.d - i * 25.8, ok = s > 0 && s < t.t.length, p = t.t.sample(s); t.m.setMatrixAt(i, ok ? mat.makeRotationY(p.a).setPosition(p.x, 0.36, p.z) : mat.makeScale(0, 0, 0)); } t.m.instanceMatrix.needsUpdate = true; }
     if (this.lampGlow) { (this.lampGlow.material as THREE.PointsMaterial).opacity = night * 0.8; this.lampGlow.visible = night > 0.02; }
     if (this.pools) { (this.pools.material as THREE.MeshBasicMaterial).opacity = night * 0.3; this.pools.visible = night > 0.02; }
@@ -257,7 +279,7 @@ export class Place {
     return best;
   }
 
-  dispose() { this.props.dispose(); this.group.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) o.geometry.dispose(); if (o instanceof THREE.InstancedMesh) o.dispose(); }); this.own.forEach((t) => t.dispose()); this.group.removeFromParent(); }
+  dispose() { this.props.dispose(); this.lines?.geometry.dispose(); this.wire.dispose(); this.group.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) o.geometry.dispose(); if (o instanceof THREE.InstancedMesh) o.dispose(); }); this.own.forEach((t) => t.dispose()); this.group.removeFromParent(); }
 }
 
 const boxes = new WeakMap<Building, [number, number, number, number][]>();

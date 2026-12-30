@@ -40,7 +40,11 @@ class Sheet:
         s.g.append(tone)
 
 
-def cluster(kind, rnd):
+# seen from a few steps away: life-size leaves on thin twigs with sky between them (leaf size, spacing, side twigs)
+FINE = dict(maple=(.135, .135, 9), oak=(.150, .125, 9), locust=(.034, .085, 9))
+
+
+def cluster(kind, rnd, fine=False):
     """Fills the square -.5...5, 0..1. The twig starts at the bottom middle."""
     s = Sheet()
     if kind == 'needle':
@@ -63,10 +67,13 @@ def cluster(kind, rnd):
         return s
     spec = dict(maple=(MAPLE, .20, .155, 11), oak=(OAK, .225, .15, 12), ovate=(OVATE, .15, .12, 13), box=(OVATE, .085, .07, 15), locust=(LEAFLET, .05, .05, 11))[kind]
     shape, size, gap, twigs = spec
+    if fine:
+        size, gap, twigs = FINE[kind]
+    wd = .5 if fine else 1
 
     def leafy(p, ang, L, w):
         q = (p[0] + math.cos(ang) * L, p[1] + math.sin(ang) * L)
-        s.twig(p, q, w, w * .4)
+        s.twig(p, q, w * wd, w * .4 * wd)
         k = max(2, int(L / gap * 2.2))
         for i in range(k + 1):
             t = .15 + .85 * i / k
@@ -74,16 +81,28 @@ def cluster(kind, rnd):
             sd = 1 if i % 2 else -1
             a = ang + (sd * rnd.uniform(.5, 1.25) if i < k else rnd.uniform(-.2, .2))
             if kind == 'locust':                 # feathery compound leaf
-                LL = rnd.uniform(.16, .24)
+                LL = rnd.uniform(.15, .22)
                 e = (at[0] + math.cos(a) * LL, at[1] + math.sin(a) * LL)
                 s.twig(at, e, .002, .0015, z=rnd.uniform(0, .05), tone=.6)
-                zz, tn = rnd.uniform(0, .1), rnd.uniform(.62, 1)
+                zz, tn = rnd.uniform(0, .1), rnd.uniform(.38 if fine else .62, 1)
                 for j in range(9):
                     u = .12 + .86 * j / 8
                     for sg in (1, -1):
                         s.leaf(shape, (at[0] + (e[0] - at[0]) * u, at[1] + (e[1] - at[1]) * u), a + sg * 1.15, size * rnd.uniform(.85, 1.1), z=zz, tone=tn * rnd.uniform(.9, 1.05))
             else:
-                s.leaf(shape, at, a, size * rnd.uniform(.75, 1.15), rnd.uniform(-.5, .5), rnd.uniform(-.7, .7), rnd.uniform(0, .12), tone=rnd.uniform(.62, 1.))
+                s.leaf(shape, at, a, size * rnd.uniform(.75, 1.15), rnd.uniform(-.5, .5), rnd.uniform(-.7, .7), rnd.uniform(0, .12), tone=rnd.uniform(.34, 1.) if fine else rnd.uniform(.62, 1.))
+    if fine:                                          # a bent spray: every side twig reaches out on its own
+        pts = [(0, 0), (.03, .30), (-.02, .60), (.03, .82)]
+        for a, b in zip(pts, pts[1:]):
+            s.twig(a, b, .0055, .004)
+        for i in range(twigs):
+            t = (i + .5) / twigs
+            sd = 1 if i % 2 else -1
+            y = .10 + .68 * t
+            x = float(np.interp(y, [p[1] for p in pts], [p[0] for p in pts]))
+            leafy((x, y), math.pi / 2 + sd * (1.15 - .75 * t) * rnd.uniform(.85, 1.15), (.44 - .20 * t) * rnd.uniform(.85, 1.1), .005)
+        leafy(pts[-1], math.pi / 2, .16, .005)
+        return s
     s.twig((0, 0), (0, .6), .010, .006)
     for i in range(twigs):
         t = (i + .5) / twigs
@@ -127,7 +146,7 @@ def fit(sh):
 def draw(name, kind, seed, n=512):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
-    sh = cluster(kind, random.Random(seed))
+    sh = cluster(kind, random.Random(seed), kind in FINE)
     far = clump(kind, seed)
     v1, v2 = fit(sh), fit(far)
     i = len(v1)
@@ -215,4 +234,4 @@ if __name__ == '__main__':
     os.makedirs(os.path.join(HERE, 'tex'), exist_ok=True)
     LEAVES = dict(maple=('maple', 3), oak=('oak', 4), locust=('locust', 5), spruce=('needle', 6), ornamental=('ovate', 7), shrub=('box', 8))
     a = sys.argv[sys.argv.index('--') + 1]
-    bark() if a == 'bark' else draw('leaf_' + a, *LEAVES[a])
+    bark() if a == 'bark' else draw('leaf_' + a, *LEAVES[a], n=1024 if LEAVES[a][0] in FINE else 512)

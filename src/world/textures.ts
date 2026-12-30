@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rng } from '../util';
 
-/** Every surface is generated here, so the site ships no image files. */
+/** Ground, brick and lawn come from CC0 photos (tools/surfaces.py). Siding, shingles and gravel are drawn here. */
 export interface Surface { map: THREE.Texture; normalMap: THREE.Texture }
 
 const table = (() => { const r = rng(7); return Float32Array.from({ length: 65536 }, () => r()); })();
@@ -44,42 +44,31 @@ function surface(size: number, strength: number, fn: (u: number, v: number) => O
 
 const grey = (h: number, v: number): Out => [h, v, v, v];
 
+const waiting: Promise<unknown>[] = [];
+/** Resolves when the photos have arrived, so nothing is pictured with blank walls. */
+export const photosReady = () => Promise.allSettled(waiting);
+function photo(name: string, srgb: boolean): THREE.Texture {
+  const t = new THREE.Texture(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  waiting.push(new THREE.TextureLoader().loadAsync(`./textures/${name}.webp`).then((x) => { t.image = x.image as HTMLImageElement; t.needsUpdate = true; }));
+  return t;
+}
+/** Photos are stored around middle grey, so the material's colour sets the tone. */
+const scan = (name: string): Surface => ({ map: photo(name, false), normalMap: photo(`${name}_n`, false) });
+export const skyPhoto = () => { const t = photo('sky', false); t.wrapT = THREE.ClampToEdgeWrapping; return t; };
+
 export function makeSurfaces() {
   return {
+    brick: scan('brick'), asphalt: scan('asphalt'), concrete: scan('concrete'), grass: scan('lawn'),
     siding: surface(256, 3, (u, v) => {
       const lap = (v * 8) % 1, n = noise(u, v, 64) * 0.03;
       return grey((1 - lap) * 0.9 + n, 0.95 - (lap > 0.9 ? 0.34 : 0) + n - fbm(u, v, 3) * 0.05);
-    }),
-    brick: surface(512, 2.2, (u, v) => {
-      const row = Math.floor(v * 16), x = u * 6 + (row & 1) * 0.5, bx = Math.floor(x), fx = x - bx, fy = (v * 16) % 1;
-      const m = fx < 0.045 || fx > 0.955 || fy < 0.12 || fy > 0.88, id = at(bx, row, 48), n = noise(u, v, 128);
-      return m ? grey(0.1, 0.86 + n * 0.1) : [0.7 + n * 0.3 + id * 0.2, 0.56 + id * 0.26 + n * 0.1, 0.54 + id * 0.24 + n * 0.1, 0.52 + id * 0.22 + n * 0.1];
     }),
     shingle: surface(512, 2.6, (u, v) => {
       const row = Math.floor(v * 14), x = u * 10 + at(row, 3, 64), bx = Math.floor(x), fx = x - bx, fy = (v * 14) % 1, id = at(((bx % 10) + 10) % 10, row, 61);
       const gap = fx < 0.04 || fy < 0.1, n = noise(u, v, 200);
       return grey(gap ? 0 : 0.5 + fy * -0.3 + id * 0.35 + n * 0.25, (gap ? 0.42 : 0.7 + id * 0.24) + n * 0.12 - 0.06);
     }),
-    asphalt: surface(512, 1.1, (u, v) => {
-      const s = noise(u, v, 220), p = fbm(u, v, 4), crack = Math.abs(fbm(u, v, 5, 3) - 0.5) < 0.0022 ? 0.07 : 0, b = 0.4 + s * 0.13 + p * 0.12 - crack;
-      return [s - crack * 3, b, b, b * 1.02];
-    }),
-    concrete: surface(512, 1.2, (u, v) => {
-      const j = false, s = noise(u, v, 180), b = 0.74 + s * 0.07 + fbm(u, v, 5) * 0.14 - (j ? 0.26 : 0);
-      return [j ? 0 : 0.6 + s * 0.2, b, b * 0.98, b * 0.94];
-    }),
-    grass: surface(512, 2.4, (u, v) => {
-      const a = noise(u, v * 0.5 + noise(u, v, 9) * 0.06, 200), b = noise(u, v, 128), p = fbm(u, v, 5), k = 0.55 + a * 0.3 + b * 0.16;
-      return [a * 0.6 + b * 0.4, (0.35 + p * 0.12) * k, (0.5 + p * 0.05) * k, 0.2 * k];
-    }),
     gravel: surface(256, 3, (u, v) => { const n = noise(u, v, 60), m = noise(u, v, 100), b = 0.35 + n * 0.25 + m * 0.2; return [n + m, b, b * 0.96, b * 0.9]; }),
-    wood: surface(512, 1.4, (u, v) => {
-      const p = Math.floor(u * 8), x = v + at(p, 5, 64), seg = Math.floor(x * 2), id = at(p, seg, 57), edge = (u * 8) % 1 < 0.02 || (x * 2) % 1 < 0.004;
-      const g = noise(u * 1, v * 0.12, 160) * 0.6 + noise(u, v * 0.25, 60) * 0.4, k = edge ? 0.4 : 0.74 + id * 0.2 + g * 0.16;
-      return [edge ? 0 : 0.7 + g * 0.2, k, k * 0.93, k * 0.85];
-    }),
-    fabric: surface(256, 1.8, (u, v) => { const w = Math.sin(u * 402) * 0.5 + Math.sin(v * 402) * 0.5, n = noise(u, v, 90); return grey(w * 0.4 + n * 0.5, 0.86 + w * 0.05 + n * 0.09); }),
-    plain: surface(128, 0.5, (u, v) => grey(noise(u, v, 60), 0.96 + noise(u, v, 40) * 0.04)),
   };
 }
 export type Surfaces = ReturnType<typeof makeSurfaces>;

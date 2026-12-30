@@ -83,17 +83,20 @@ def pendant(x, y, h, z, c='#e9e2d3', metal='#a07a42', r=.17):
     bulb(x, y, z + .02, 16, size=.04)
 
 
+HOME = False            # True: the rooms join up as one house, with real openings instead of painted halls
+
+
 def living_kitchen():
     x0, x1, y0, y1, h = -5.0, 5.2, -3.3, 3.3, 2.74
     r = Room(x0, x1, y0, y1, h, wall='#eeebe3', floor='#b89468')
     brass, blk = mat('metal', '#a88148', rough=.3), mat('metal', '#262523', rough=.4)
     wn = r.wall('n', [(-2.45, 0, 2.5, 2.2, 'patio'), (2.45, 1.10, 1.5, 1.15, 'win2')], base=False)
-    ws = r.wall('s', [(-1.9, .55, 2.4, 1.75, 'win3'), (2.6, 0, 1.0, 2.1, 'door')])
-    r.wall('e', [(-1.7, 0, 1.3, 2.15, 'dark')])
+    ws = r.wall('s', [(-1.9, .55, 2.4, 1.75, 'win3'), (2.6, .55, 1.6, 1.75, 'win2') if HOME else (2.6, 0, 1.0, 2.1, 'door')])
+    r.wall('e', [(-1.7, 0, 1.3, 2.15, 'open' if HOME else 'dark')])
     ww = r.wall('w', base=False)
     curtains(wn, -3.70, -1.20, 2.50)
     curtains(ws, .70, 3.10, 2.50, w=.36)
-    wn.box(-1.1, .95, -.015, 0, 0, .13, r.trim, .003)
+    wn.mold(-1.1, .95, -.015, 0, 0, .13, r.trim, .003)
     # ---------------- kitchen
     cab, isl, st = mat('paint', '#ece8de', rough=.38), mat('paint', '#31473f', rough=.4), mat('stone', '#f3f1ec')
     g = G(name='cab')
@@ -206,9 +209,7 @@ def living_kitchen():
     g.box(ix - .93, ix - .68, iy - .20, iy - .02, .955, .975, mat('paint', '#b56b4a'), .003)
     # ---------------- living
     rug = G(name='rug')
-    rug.box(-4.05, -1.0, -1.45, 1.35, 0, .012, mat('rug', '#d9cfbc'), .005)
-    rug.box(-3.93, -1.12, -1.33, 1.23, .010, .0135, mat('rug', '#8f9a92'), .001)
-    rug.box(-3.88, -1.17, -1.28, 1.18, .012, .0145, mat('rug', '#ded5c4'), .001)
+    carpet(rug, (-4.05, -1.0, -1.45, 1.35, '#d9cfbc'), (-3.93, -1.12, -1.33, 1.23, '#8f9a92'), (-3.88, -1.17, -1.28, 1.18, '#ded5c4'))
     sofa(-1.28, -.05, -90, 2.45, '#cdc4b4', pillows=((-.80, .48, '#40564d', .25), (-.52, .42, '#d9b98a', .05), (.78, .48, '#b8694a', -.2)))
     th = G(-1.22, -.62, .56, -90, 'throw')
     armchair(-3.15, 1.62, 28, '#6f8276')
@@ -323,14 +324,14 @@ def wainscot(r, side, h=.92, skip=()):
     for c0, c1 in cuts:
         if c0 - u > .15:
             g.quad([(u, -.008, .1), (c0, -.008, .1), (c0, -.008, h), (u, -.008, h)], r.trim)
-            g.box(u, c0, -.035, 0, h, h + .03, r.trim, .005)
-            g.box(u, c0, -.02, 0, h - .05, h, r.trim, .004)
+            g.mold(u, c0, -.035, 0, h, h + .03, r.trim, .005)
+            g.mold(u, c0, -.02, -.008, h - .05, h, r.trim, .004)
             n = max(1, round((c0 - u) / .62))
             w = (c0 - u) / n
             for i in range(n):
                 p, q, s, e = u + w * i + .07, u + w * (i + 1) - .07, .22, h - .13
                 for x0, x1, z0, z1 in ((p, q, s, s + .022), (p, q, e - .022, e), (p, p + .022, s + .022, e - .022), (q - .022, q, s + .022, e - .022)):
-                    g.box(x0, x1, -.021, -.006, z0, z1, r.trim, .004)
+                    g.mold(x0, x1, -.021, -.008, z0, z1, r.trim, .004)
         u = c1
 
 
@@ -354,19 +355,18 @@ def dining():
     r = Room(x0, x1, y0, y1, h, wall='#8ea39a', floor='#a9835a', trim='#f4f2ec')
     brass, blk = mat('metal', '#a88148', rough=.3), mat('metal', '#262523', rough=.4)
     wn = r.wall('n', [(0, .72, 2.7, 1.62, 'win3')])
-    r.wall('e', [(-.9, 0, 1.25, 2.15, 'dark')])
+    oy = 1.53 if HOME else -.9
+    r.wall('e', [(oy, 0, 1.25, 2.15, 'open' if HOME else 'dark')])
     r.wall('w')
     r.wall('s', [(1.2, 0, 1.0, 2.1, 'door')])
     curtains(wn, -1.45, 1.45, 2.5, w=.44)
     wainscot(r, 'w')
     wainscot(r, 'n', skip=((-1.47, 1.47),), h=.92)
-    wainscot(r, 'e', skip=((-1.64, -.16),))
+    wainscot(r, 'e', skip=((oy - .74, oy + .74),))
     wainscot(r, 's', skip=((.58, 1.82),))
     oak, wal = mat('wood', '#a87b4f'), mat('wood', '#7a5233')
     rug = G(name='rug')
-    rug.box(-1.65, 1.65, -1.35, 1.35, 0, .012, mat('rug', '#cfc6b4'), .005)
-    rug.box(-1.55, 1.55, -1.25, 1.25, .01, .0135, mat('rug', '#7f8d86'), .001)
-    rug.box(-1.48, 1.48, -1.18, 1.18, .012, .0145, mat('rug', '#d8cfbd'), .001)
+    carpet(rug, (-1.65, 1.65, -1.35, 1.35, '#cfc6b4'), (-1.55, 1.55, -1.25, 1.25, '#7f8d86'), (-1.48, 1.48, -1.18, 1.18, '#d8cfbd'))
     # table with a trestle foot
     g = G(name='table')
     g.soft(0, 0, .74, 2.1, 1.02, .042, wal, .018, 0, n=9)
@@ -420,10 +420,10 @@ def dining():
     s = G(0, y0, 0, 180, 'art')
     for i, sd in enumerate((41, 44)):
         frame(s, .62 + i * .72, -.004, 1.58, .58, .76, brass, mat('art', pal='#f0e9db #8ea08f #40564d #c9b48c #d7a77c', seed=sd, sx=2.3), .07)
-    e = G(x1, 1.25, 0, -90, 'art')
+    e = G(x1, -.6 if HOME else 1.25, 0, -90, 'art')
     e.lathe(0, 0, 0, [(0, 0)], brass, 4) if 0 else None
-    frame(e, .02, -.004, 1.6, .95, .95, blk, mat('paint', '#dfe6e4', rough=.02), 0, .03)
-    plant(2.15, 1.9, 0, 1.7, '#e4ddcf', .18, 28, 9, size=.36)
+    frame(e, .02, -.004, 1.6, .95, .95, *((oak, mat('art', pal='#efe7d8 #d9b98a #b8694a #40564d #e9dfcb', seed=47, sx=1.5), .07) if HOME else (blk, mat('paint', '#dfe6e4', rough=.02), 0, .03)))
+    plant(-2.2 if HOME else 2.15, 1.9, 0, 1.7, '#e4ddcf', .18, 28, 9, size=.36)
     for x in (-1.7, 1.7):
         for y in (-1.5, 1.5):
             downlight(x, y, h, 5)
@@ -437,8 +437,8 @@ def bedroom():
     oak, wal = mat('wood', '#a87b4f'), mat('wood', '#80583a')
     r.wall('n')
     ww = r.wall('w', [(.0, .62, 2.5, 1.70, 'win3')])
-    r.wall('e', [(-1.5, 0, .95, 2.1, 'door')])
-    r.wall('s', [(1.3, 0, 1.2, 2.15, 'dark')])
+    r.wall('e', [(-1.5, 0, .95, 2.1, 'ajar1' if HOME else 'door')])
+    r.wall('s', [(1.0, 0, 1.0, 2.1, 'door') if HOME else (1.3, 0, 1.2, 2.15, 'dark')])
     curtains(ww, -1.32, 1.32, 2.5, w=.46, c='#f0ebe0')
     # panel moulding on the wall behind the bed
     g = G(0, y1, 0, 0, 'wall_n')
@@ -446,11 +446,11 @@ def bedroom():
     for i in range(5):
         a, b = x0 + .10 + 1.04 * i + .06, x0 + .10 + 1.04 * (i + 1) - .06
         for p0, p1, q0, q1 in ((a, b, .26, .285), (a, b, 2.42, 2.445), (a, a + .025, .285, 2.42), (b - .025, b, .285, 2.42)):
-            g.box(p0, p1, -.016, 0, q0, q1, pm, .005)
+            g.mold(p0, p1, -.016, 0, q0, q1, pm, .005)
     rug = G(name='rug')
-    rug.box(-1.9, 1.9, -1.55, 1.05, 0, .014, mat('rug', '#dcd3c2'), .006)
+    carpet(rug, (-1.9, 1.9, -1.55, 1.05, '#dcd3c2'))
     for i in range(7):
-        rug.box(-1.84, 1.84, -1.42 + .38 * i, -1.40 + .38 * i, .012, .0155, mat('rug', '#9c8f78'), .001)
+        rug.box(-1.84, 1.84, -1.42 + .38 * i, -1.40 + .38 * i, .013, .0165, mat('rug', '#9c8f78'), .001)
     # king bed, headboard at the north wall
     b = G(0, y1 - .10, 0, 0, 'bed')
     hb, sh, dv = mat('fabric', '#d6ccba'), mat('fabric', '#f6f3ec', wrinkle=.02), mat('fabric', '#f1ede4', wrinkle=.03, scale=300)
@@ -567,7 +567,7 @@ def bedroom():
         c.lathe(0, 0, h - .40, [(.28 + .001 * k, 0), (.28 + .001 * k, .18)][::k], mat('shade', '#f6eedd', power=1.6), 36)
     c.lathe(0, 0, h - .395, [(0, 0), (.278, 0)], mat('shade', '#fff6e6', power=2.0), 36)
     bulb(0, -.35, h - .5, 14, size=.15)
-    return dict(view=((1.95, -2.05, 1.5), (-.62, 1.25, .92)), sun=(.80, .22, -.52), sun_power=13, sky=6.5, exposure=.35, hero=['floor', 'rug', 'bed', 'bench', 'night', 'wall_n', 'dresser', 'armchair', 'art'])
+    return dict(view=((1.35 if HOME else 1.95, -2.12, 1.5), (-.62, 1.25, .92)), sun=(.80, .22, -.52), sun_power=13, sky=6.5, exposure=.35, hero=['floor', 'rug', 'bed', 'bench', 'night', 'wall_n', 'dresser', 'armchair', 'art'])
 
 
 def bathroom():
@@ -579,7 +579,7 @@ def bathroom():
     r.wall('n', [(-.75, 1.05, 1.25, 1.10, 'win2')])
     r.wall('e')
     r.wall('w')
-    r.wall('s', [(1.15, 0, .85, 2.1, 'door')])
+    r.wall('s', [(1.15, 0, .85, 2.1, 'ajar0' if HOME else 'door')])
     tl = mat('tile', '#eef0ec', w=.25, h=.075)
     tx = mat('tile', '#eef0ec', w=.25, h=.075, axis='y')
     # tiled lower walls with a ledge
@@ -587,10 +587,10 @@ def bathroom():
     for a, b, z1 in ((x0, -1.47, 1.2), (-1.47, -.03, .93), (-.03, .72, 1.2)):
         g.box(a, b, -.012, 0, 0, z1, tl, 0)
         if z1 > 1:
-            g.box(a, b, -.03, 0, z1, z1 + .025, st, .004)
+            g.mold(a, b, -.03, 0, z1, z1 + .025, st, .004)
     g = G(x0, 0, 0, 90, 'tile')
     g.box(y0, y1, -.012, 0, 0, 1.2, tx, 0)
-    g.box(y0, y1, -.03, 0, 1.2, 1.225, st, .004)
+    g.mold(y0, y1, -.03, 0, 1.2, 1.225, st, .004)
     # free-standing tub under the window
     bm = bmesh.new()
     prof = [(.0, .40, .0, .0), (.80, .40, .0, .0), (.86, .46, .02, .0), (.90, .52, .28, .0), (.97, .60, .56, .0), (.985, .615, .585, .0), (.97, .60, .60, 0), (.94, .565, .585, 0), (.90, .52, .45, 0), (.84, .46, .20, 0), (.74, .36, .13, 0), (0, .3, .12, 0)]
@@ -707,13 +707,240 @@ def bathroom():
     e.name = 'art'
     frame(e, 0, -.004, 1.80, .62, .50, oak, mat('art', pal='#f0e9db #a9b5ab #6f8276 #d9b98a #e8dcc6', seed=61, sx=2.6), .05)
     rug = G(name='rug')
-    rug.box(-1.12, -.40, -1.25, .05, 0, .014, mat('rug', '#d9d0be'), .006)
+    carpet(rug, (-1.12, -.40, -1.25, .05, '#d9d0be'))
     for i in range(5):
-        rug.box(-1.08, -.44, -1.17 + .26 * i, -1.15 + .26 * i, .012, .016, mat('rug', '#7f8d86'), .001)
+        rug.box(-1.08, -.44, -1.17 + .26 * i, -1.15 + .26 * i, .013, .0165, mat('rug', '#7f8d86'), .001)
     for x in (-.9, .1, 1.3):
         for y in (-.9, .95):
             downlight(x, y, h, 4)
     return dict(view=((1.45, -1.42, 1.5), (-.72, .72, .88)), sun=(.34, -.80, -.72), sun_power=12, sky=7, exposure=.25, lens=19, hero=['floor', 'tile', 'tub', 'vanity', 'basin', 'shower', 'rug', 'mirror', 'stool', 'towel'])
+
+
+def entry():
+    """Entry hall with the front door behind the camera's left shoulder, a stair up, and openings to the other rooms."""
+    x0, x1, y0, y1, h, up = -1.95, 1.95, -3.5, 3.5, 2.74, 3.04
+    sx, sy, rise, run, n = STAIR
+    hy, ye = sy + .80, sy + run * n
+    wc = '#e9e4d9'
+    r = Room(x0, x1, y0, y1, h, wall=wc, floor='#b0875a', faxis='y', crown=False, hole=(sx, hy, x1, ye))
+    white, oak, brass, blk = mat('paint', '#f6f4ee', rough=.4), mat('wood', '#9a6d42'), mat('metal', '#a88148', rough=.3), mat('metal', '#262523', rough=.4)
+    r.wall('w', [(-1.9, 0, 1.3, 2.15, 'open')])
+    r.wall('e', [(-2.68, 0, 1.25, 2.15, 'open')])
+    r.wall('n', [(-.62, .70, 1.1, 1.62, 'win1')])
+    d = r.wall('s', [(0, 0, 1.76, 2.42, 'open')])
+    # front door with side lights and a top light (seen from inside)
+    green = mat('paint', '#2f4a43', rough=.35)
+    for u in (-.88, -.52, .48, .84):
+        d.box(u, u + .04, .03, .10, 0, 2.42, white, .003)
+    for z in (2.08, 2.38):
+        d.box(-.84, .84, .03, .10, z, z + .04, white, .003)
+    for s in (-1, 1):
+        a, b = sorted((s * .52, s * .84))
+        d.box(a, b, .035, .095, 0, .52, white, .003)
+        d.box(a + .05, b - .05, .028, .04, .08, .46, white, .006)
+        for z in (.52, 1.04, 1.56):
+            d.box(a, b, .05, .08, z, z + .022, white, .002)
+    for u in (-.28, 0, .28):
+        d.box(u - .011, u + .011, .05, .08, 2.12, 2.38, white, .002)
+    q, d = d, G(name='door')                        # the leaf, its own node, hinged at u = .478
+    d.t = q.t
+    d.box(-.476, .476, .045, .09, .012, 2.074, green, .003)
+    for f, sg in ((.045, -1), (.09, 1)):
+        for z0, z1 in ((.20, .78), (.90, 1.90)):
+            for a, b in ((-.38, -.045), (.045, .38)):
+                for q in ((a, b, z0, z0 + .03), (a, b, z1 - .03, z1), (a, a + .03, z0, z1), (b - .03, b, z0, z1)):
+                    ya, yb = sorted((f - sg * .002, f + sg * .013))
+                    d.box(q[0], q[1], ya, yb, q[2], q[3], green, .006)
+        ya, yb = sorted((f - sg * .002, f + sg * .008))
+        d.box(-.44, -.38, ya, yb, .90, 1.16, brass, .004)
+        d.pipe([(-.41, f, 1.005), (-.41, f + sg * .045, 1.005)], .010, brass, 10)
+        d.soft(-.41, f + sg * .058, 1.005, .056, .044, .056, brass, .02, 0, n=6)
+    # the stairwell above the ceiling
+    g, m = G(name='shaft'), mat('wall', wc)
+    g.quad([(sx, hy, h), (sx, ye, h), (sx, ye, up), (sx, hy, up)], m)
+    g.quad([(x1, hy, h), (sx, hy, h), (sx, hy, up), (x1, hy, up)], m)
+    g.quad([(x1, ye, h), (x1, hy, h), (x1, hy, up), (x1, ye, up)], m)
+    # stair
+    g, rn, rl = G(name='stair'), mat('rug', '#5f7270'), mat('rug', '#d8cfbd')
+    wx = mat('wood', '#9a6d42', axis='x')
+    for i in range(n):
+        y, z = sy + run * i, rise * (i + 1)
+        g.box(sx + .001, x1, y, y + .018, z - rise, z - .035, white, 0)
+        g.box(sx - .03, x1, y - .03, y + run + .012, z - .035, z, wx, .008, 2)
+        for a, b, mm, e in ((1.14, 1.76, rn, 0), (1.18, 1.21, rl, .0015), (1.69, 1.72, rl, .0015)):
+            g.box(a, b, y - .040 - e, y + run + .004, z, z + .008 + e, mm, .003)
+            g.box(a, b, y - .008 - e, y, z - rise + .008, z - .035, mm, 0)
+            g.box(a, b, y - .040 - e, y - .030, z - .040, z + .004, mm, .002)
+        for k in (.05, .182):
+            if i or k > .1:
+                q = y + k
+                g.box(sx + .012, sx + .040, q - .014, q + .014, z, z + .845 + rise * (k / run), white, .003)
+    side = [(sx, ye, 0), (sx, sy, 0)]                 # one board, so there is no seam to bake
+    for i in range(n):
+        side += [(sx, sy + run * i, rise * (i + 1) - .03), (sx, sy + run * (i + 1), rise * (i + 1) - .03)]
+    g.quad(side, white)
+    g.quad([(sx, y1, 0), (sx, sy + run * n, 0), (sx, sy + run * n, h), (sx, y1, h)], m)
+    # panels on the side of the stair
+    for i in range(1, 5):
+        a = sy + run * (3 * i - 1) + .05
+        z = rise * (3 * i - 1) - .16
+        b = a + run * 3 - .10
+        p = [(sx - .002, a, .22), (sx - .002, b, .22), (sx - .002, b, min(2.45, z + rise * 2.75)), (sx - .002, a, z)]
+        for u, v in zip(p, p[1:] + p[:1]):
+            g.pipe([u, v], .009, white, 6)
+    G(sx, 0, 0, -90, 'stair').mold(-y1, -sy - .02, -.016, 0, 0, .13, white, .004)
+    # newel post and handrail
+    nx, ny = sx + .025, sy + .03
+    g.box(nx - .055, nx + .055, ny - .055, ny + .055, 0, 1.14, white, .006, 2)
+    g.box(nx - .068, nx + .068, ny - .068, ny + .068, 0, .20, white, .006, 2)
+    g.box(nx - .068, nx + .068, ny - .068, ny + .068, 1.14, 1.165, white, .004)
+    g.box(nx - .060, nx + .060, ny - .060, ny + .060, 1.165, 1.20, oak, .014, 2)
+    g.pipe([(nx, ny, 1.055), (nx, sy + run * n, 1.055 + rise * n - .02)], .030, oak, 12)
+    # wainscot, runner rug, console, mirror
+    wainscot(r, 'w', skip=((-2.67, -1.13),))
+    wainscot(r, 'e', skip=((-3.42, -1.94), (-1.94, 3.5)))
+    wainscot(r, 'n', skip=((-1.30, .06), (sx - .02, x1)))
+    wainscot(r, 's', skip=((-1.0, 1.0),))
+    g = G(name='rug')
+    carpet(g, (-1.06, -.14, -2.35, 2.35, '#4f6664'), (-1.00, -.20, -2.29, 2.29, '#d9cfbc'), (-.95, -.25, -2.24, 2.24, '#a65f43'))
+    for k in range(9):
+        y = -1.92 + k * .48
+        bm = bmesh.new()
+        for w, z in ((.27, .0180), ):
+            bm.faces.new([bm.verts.new((-.6 + a * w, y + b * w * .85, z)) for a, b in ((1, 0), (0, 1), (-1, 0), (0, -1))])
+        g.put(bm, mat('rug', '#d9cfbc'))
+        bm = bmesh.new()
+        bm.faces.new([bm.verts.new((-.6 + a * .17, y + b * .145, .0215)) for a, b in ((1, 0), (0, 1), (-1, 0), (0, -1))])
+        g.put(bm, mat('rug', '#4f6664'))
+    c, wy = G(x0, 1.0, 0, 90, 'console'), mat('wood', '#7a5233', axis='y')
+    c.box(-.68, .68, -.38, -.03, .80, .835, wy, .006, 2)
+    c.box(-.62, .62, -.35, -.05, .68, .80, wy, .004)
+    for a, b in ((-.60, -.01), (.01, .60)):
+        c.box(a, b, -.362, -.35, .695, .785, wy, .003)
+        c.lathe((a + b) / 2, -.375, .733, [(0, 0), (.010, .003), (.010, .013), (0, .016)], brass, 12)
+    c.box(-.60, .60, -.34, -.06, .16, .185, wy, .004)
+    for x in (-.60, .60):
+        for y in (-.33, -.07):
+            c.box(x - .022, x + .022, y - .022, y + .022, 0, .68, wy, .004)
+    t = G(x0, 1.0, 0, 90, 'things')
+    for i, x in enumerate((-.33, .28)):
+        t.box(x - .19, x + .19, -.32, -.08, .185, .40, mat('fabric', ['#c4a578', '#b99a6c'][i], wrinkle=.006), .02, 2)
+    t.lathe(.05, -.2, .835, [(0, 0), (.07, 0), (.13, .045), (.135, .06), (.125, .06), (.10, .035), (0, .015)], mat('paint', '#7f8f84', rough=.3), 26)
+    for i in range(3):
+        t.box(.28 + .005 * i, .52 - .005 * i, -.29, -.13, .835 + .028 * i, .861 + .028 * i, mat('paint', ['#b8694a', '#ece6da', '#40564d'][i]), .002)
+    frame(t, 0, -.004, 1.66, .78, 1.02, brass, mat('art', pal='#f0e9db #8ea08f #40564d #d9b98a #c9b48c', seed=55, sx=1.5), .08)
+    table_lamp(x0 + .21, .52, .835, '#e6dfd2', h=.50)
+    vase(x0 + .20, 1.45, .92, '#b86f4c', .20, 9, '#f3ebdc', 5)
+    # hooks and a bench by the stairs wall, art, a plant
+    q = G(x0, 2.75, 0, 90, 'art')
+    frame(q, 0, -.004, 1.62, .55, .74, mat('wood', '#a87b4f'), mat('art', pal='#efe7d8 #8ea08f #40564d #d7a77c #b8694a', seed=52, sx=2.), .07)
+    q = G(0, y1, 0, 0, 'art')
+    frame(q, .42, -.004, 1.62, .46, .62, brass, mat('art', pal='#f0e9db #d9b98a #7f8d86 #40564d', seed=57, sx=2.2), .06)
+    plant(-1.55, 3.08, 0, 1.55, '#e4ddcf', .16, 24, 12, size=.32)
+    # lantern pendant
+    lx, ly, z = -.55, -1.0, 2.02
+    g = G(lx, ly, 0, 0, 'lantern')
+    g.pipe([(0, 0, h - .02), (0, 0, z + .46)], .006, blk, 8)
+    g.lathe(0, 0, h - .03, [(0, 0), (.06, .004), (.065, .03)], blk, 20)
+    for a in (-1, 1):
+        for b in (-1, 1):
+            g.box(a * .125 - .007, a * .125 + .007, b * .125 - .007, b * .125 + .007, z, z + .36, blk, .001)
+            g.pipe([(a * .125, b * .125, z + .36), (0, 0, z + .46)], .006, blk, 6)
+        for zz in (z, z + .346):
+            g.box(a * .125 - .007, a * .125 + .007, -.125, .125, zz, zz + .014, blk, .001)
+            g.box(-.125, .125, a * .125 - .007, a * .125 + .007, zz, zz + .014, blk, .001)
+    for a, b in ((.035, 0), (-.018, .03), (-.018, -.03)):
+        g.cyl(a, b, z + .06, .010, .10, mat('paint', '#f5efdf'), 10)
+        g.lathe(a, b, z + .16, [(0, 0), (.011, .012), (.009, .03), (0, .05)], mat('glow', '#ffe0b0', power=14), 10)
+    g.box(-.05, .05, -.05, .05, z + .045, z + .06, blk, .002)
+    g.pipe([(0, 0, z + .05), (0, 0, z + .46)], .005, blk, 6)
+    bulb(lx, ly, z + .19, 16, size=.05)
+    for x, y in ((-.55, 1.0), (-.55, 2.6), (.9, -2.6)):
+        downlight(x, y, h, 6)
+    return dict(view=((-1.15, -3.1, 1.5), (.45, .55, 1.25)), extra=[((-.6, 2.9, 1.5), (.1, -3.4, 1.2))], sun=(.42, .78, -.42), sun_power=13, sky=7, exposure=.45, lens=19, hero=['floor', 'rug', 'stair', 'console', 'things', 'art', 'wall_s'])
+
+
+STAIR = (.93, -1.85, .19, .265, 16)      # inner edge, first step, rise, run, steps
+
+
+def upstairs_hall():
+    """Landing round the stairwell, with doors to the bedroom and the bathroom. Drawn at floor level 0."""
+    x0, x1, y0, y1, h = -1.95, 1.95, -3.5, 3.5, 2.74
+    sx, sy, rise, run, n = STAIR
+    hy, ye = sy + .80, sy + run * n
+    r = Room(x0, x1, y0, y1, h, wall='#e9e4d9', floor='#b0875a', faxis='y', well=(sx, hy, x1, ye))
+    white, oak, brass, blk = mat('paint', '#f6f4ee', rough=.4), mat('wood', '#9a6d42'), mat('metal', '#a88148', rough=.3), mat('metal', '#262523', rough=.4)
+    oy = mat('wood', '#9a6d42', axis='y')
+    r.wall('w', [(-2.5, 0, .95, 2.1, 'open')])
+    e = r.wall('e', [(-1.75, 0, .85, 2.1, 'open')])
+    wn = r.wall('n', [(-.62, .62, 1.3, 1.62, 'win1')])
+    ws = r.wall('s', [(0, .62, 1.9, 1.62, 'win2')])
+    curtains(ws, -.95, .95, 2.42, w=.36)
+    # rail round the well
+    g = G(name='rail')
+    px, py = sx - .035, hy - .035
+    def post(x, y):
+        g.box(x - .05, x + .05, y - .05, y + .05, 0, 1.03, white, .006, 2)
+        g.box(x - .062, x + .062, y - .062, y + .062, 0, .16, white, .006, 2)
+        g.box(x - .062, x + .062, y - .062, y + .062, 1.03, 1.055, white, .004)
+        g.box(x - .055, x + .055, y - .055, y + .055, 1.055, 1.09, oak, .014, 2)
+    post(px, py)
+    post(px, ye + .02)
+    g.pipe([(px, py, .95), (px, ye + .02, .95)], .030, oy, 12)
+    g.pipe([(px, py, .95), (x1, py, .95)], .030, oak, 12)
+    g.box(px - .03, px + .035, py, ye, 0, .05, white, .004)
+    g.box(px, x1, py - .03, py + .035, 0, .05, white, .004)
+    k = int((ye - py) / .115)
+    for i in range(1, k):
+        y = py + (ye - py) * i / k
+        g.box(px - .014, px + .014, y - .014, y + .014, .05, .93, white, .003)
+    k = int((x1 - px) / .115)
+    for i in range(1, k):
+        x = px + (x1 - px) * i / k
+        g.box(x - .014, x + .014, py - .014, py + .014, .05, .93, white, .003)
+    # runner, bench under the front window, linen chest, art
+    g = G(name='rug')
+    carpet(g, (-1.02, -.12, -1.9, 2.3, '#7f8d86'), (-.96, -.18, -1.84, 2.24, '#ded5c4'))
+    for i in range(8):
+        g.box(-.92, -.22, -1.62 + .5 * i, -1.58 + .5 * i, .013, .017, mat('rug', '#a65f43'), .001)
+    b = G(0, y0 + .32, 0, 180, 'bench')
+    b.soft(0, 0, .43, 1.35, .40, .10, mat('fabric', '#8ea08f'), .04, .012)
+    b.box(-.66, .66, -.185, .185, .33, .38, oak, .005)
+    for a in (-.60, .60):
+        for c in (-.15, .15):
+            b.pipe([(a, c, 0), (a, c, .34)], .018, oak, 10, 1.2)
+    b.pillow(-.42, .06, .64, .40, mat('fabric', '#d9b98a'), (.25, 0, .1))
+    c = G(x0, 1.15, 0, 90, 'chest')
+    c.box(-.58, .58, -.42, -.03, .10, .84, oy, .006)
+    c.box(-.61, .61, -.44, -.02, .84, .87, oy, .006, 2)
+    for i in range(3):
+        shaker(c, -.56, .56, .12 + .237 * i, .12 + .237 * (i + 1), -.42, oy, 'bar', brass, rail=.03)
+    for a in (-.52, .52):
+        for q in (-.38, -.07):
+            c.pipe([(a, q, 0), (a, q, .10)], .016, brass, 8)
+    t = G(x0, 1.15, 0, 90, 'things')
+    books(t, -.12, .16, -.14, .87, .24, random.Random(8))
+    t.lathe(.38, -.22, .87, [(0, 0), (.06, 0), (.09, .08), (.065, .19), (.032, .22), (.042, .25), (.032, .22)], mat('paint', '#b86f4c', rough=.4), 22)
+    frame(t, 0, -.004, 1.62, 1.0, .72, mat('wood', '#a87b4f'), mat('art', pal='#efe7d8 #8ea08f #d9b98a #40564d #b8694a #e9dfcb', seed=71, sx=1.6), .06)
+    table_lamp(x0 + .24, .77, .87, '#e6dfd2', h=.48)
+    q = G(x0, -.75, 0, 90, 'art')
+    for i, sd in enumerate((74, 77)):
+        frame(q, -.32 + .64 * i, -.004, 1.6, .46, .60, blk, mat('art', pal='#f0e9db #a9b5ab #6f8276 #d7a77c #e8dcc6', seed=sd, sx=2.4), .07)
+    q = G(x1, .75, 0, -90, 'art')
+    for i, sd in enumerate((81, 83, 86)):
+        frame(q, -.85 + .85 * i, -.004, 1.62, .58, .76, brass, mat('art', pal='#f0e9db #8ea08f #40564d #c9b48c #b8694a', seed=sd, sx=2.2), .07)
+    plant(1.45, 3.05, 0, 1.5, '#ded8cb', .16, 24, 15, size=.32)
+    # ceiling light
+    g = G(-.55, .2, 0, 0, 'lamp')
+    g.lathe(0, 0, h - .03, [(0, 0), (.07, .005), (.075, .03)], brass, 18)
+    g.pipe([(0, 0, h - .02), (0, 0, h - .16)], .007, brass, 8)
+    for k in (1, -1):
+        g.lathe(0, 0, h - .34, [(.22 + .001 * k, 0), (.22 + .001 * k, .16)][::k], mat('shade', '#f6eedd', power=1.6), 32)
+    g.lathe(0, 0, h - .335, [(0, 0), (.218, 0)][::-1], mat('shade', '#fff6e6', power=2.0), 32)
+    bulb(-.55, .2, h - .45, 12, size=.12)
+    for x, y in ((-.55, -2.3), (-.55, 2.5), (1.44, .7)):
+        downlight(x, y, h, 5)
+    return dict(view=((-1.35, 3.0, 1.5), (.35, -1.6, 1.0)), hero=['floor', 'rug', 'rail', 'bench', 'chest', 'art', 'things'])
 
 
 ALL = dict(living_kitchen=living_kitchen, dining=dining, bedroom=bedroom, bathroom=bathroom)

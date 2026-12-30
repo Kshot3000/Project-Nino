@@ -6,11 +6,11 @@ import type { Prop } from './props';
 import type { Materials } from './materials';
 
 const SIDING = ['#f4f1ea', '#e9e2d3', '#cfd6d8', '#a9b7bf', '#b9c2ae', '#d9cbb2', '#8d9ba3', '#f0ead8', '#c8b79c', '#75838c'].map(rgb);
-const BRICK = ['#c4775c', '#a95a45', '#d19a77', '#b98a70', '#8f4d3e', '#d8b594', '#c98d6d'].map(rgb);
+const BRICK = ['#a4604a', '#8f4b3a', '#b17f61', '#9c7560', '#7a4135', '#bb9a7c', '#a8745a'].map(rgb);
 const ROOF = ['#6b6660', '#57534f', '#7b6a5a', '#4a4b50', '#83766a', '#5d4f47'].map(rgb);
 const DOOR = ['#8c2f26', '#1f3b4d', '#2d2a28', '#29523f', '#6b3f22', '#d7a339', '#f2efe8'].map(rgb);
 const SHUTTER = ['#23303a', '#2f4a3c', '#5a2724', '#2b2b2d', '#3c4f63'].map(rgb);
-const WHITE = rgb('#f3f1ec'), CREAM = rgb('#e6dfcf'), STONE = rgb('#b7b1a5'), DARK = rgb('#34363a');
+const WHITE = rgb('#f3f1ec'), CREAM = rgb('#e6dfcf'), STONE = rgb('#b7b1a5'), DARK = rgb('#34363a'), TAN = rgb('#8d7a64');
 
 interface Kit { wall: Batch; brick: Batch; roof: Batch; trim: Batch; glass: Batch; glow: Batch; metal(): Batch }
 export type Shrub = [x: number, z: number, size: number, flower: number];
@@ -93,7 +93,7 @@ const GARAGE = (w: number): [string, number] => (w > 3.9 ? ['garage_double', w /
 
 function house(k: Kit, b: Building, seed: number, older: boolean, lite: boolean, shrubs: Shrub[], doors: Prop[]) {
   const r = rng(seed), rects = b.w!, areas = rects.map((w) => (w[2] - w[0]) * (w[3] - w[1])), main = areas.indexOf(Math.max(...areas));
-  const apt = b.k === 'm', two = apt || b.h > 5.7, floors = apt ? clamp(Math.round((b.h - 1.5) / 3), 2, 4) : two ? 2 : 1;
+  const apt = b.k === 'm', main0 = b.o?.[main] || undefined, two = apt || (main0 ? main0[0] > 4.9 : b.h > 5.7), floors = apt ? clamp(Math.round((b.h - 1.5) / 3), 2, 4) : two ? 2 : 1;
   const base = 0.4, storey = 2.75, eaveFull = base + floors * storey;
   // The county records what each house is built of. Where it doesn't say, guess from the neighborhood.
   const guess = r() < (apt ? 0.75 : two ? 0.18 : 0.42), mix = r() < (older ? 0.15 : 0.5), walls = b.f?.wall;
@@ -103,6 +103,7 @@ function house(k: Kit, b: Building, seed: number, older: boolean, lite: boolean,
   const over = apt ? 0.5 : 0.42, wallB = allBrick ? k.brick : k.wall, wallC = allBrick ? brick : siding;
 
   const list: Wing[] = rects.map((rc, i) => {
+    const o = b.o?.[i]; if (o) { const eave = Math.max(2.75, o[0]); return { r: rc, eave, rise: Math.max(o[3] === 2 ? 0.2 : 0.5, o[1] - eave), axis: o[2] ? 'z' : 'x', hip: o[3] === 1 }; }
     const w = rc[2] - rc[0], d = rc[3] - rc[1], low = i !== main && two && !apt && areas[i]! < areas[main]! * 0.5 && r() < 0.6;
     const eave = low ? base + storey : eaveFull, s = Math.min(w, d);
     // Lidar gives the height of the top of the roof, so aim the ridge at it.
@@ -129,9 +130,9 @@ function house(k: Kit, b: Building, seed: number, older: boolean, lite: boolean,
       // Windows, evenly spaced, skipping doors, garage doors and anything another wing covers
       const len = f.b - f.a, side = !isFront && !(f.axis === 'x' && f.out < 0), gap = side ? 4.2 : 2.7, count = Math.floor((len - 0.8) / gap);
       const ww = apt ? 1.4 : older ? 0.95 : 1.05, wh = older ? 1.5 : 1.35;
-      const nf = Math.max(1, Math.round((w.eave - base) / storey));
+      const nf = Math.max(1, Math.floor((w.eave - base + 0.3) / 2.5)), tall = nf > 1 ? clamp((w.eave - base) / nf, 2.3, 3) : storey, hasDoor = isFront && Math.abs(f.at - dz) < 0.2, lift = nf === 1 && !hasDoor && w.eave > 3.6 ? Math.min(1.5, w.eave - 3.3) : 0;
       for (let fl = 0; fl < nf; fl++) {
-        const y = base + fl * storey + 0.85, big = fl === 0 && isFront && !apt && !older && r() < 0.6 ? Math.floor(r() * count) : -1;
+        const y = base + lift + fl * tall + (tall < 2.6 ? 0.72 : 0.85), big = fl === 0 && isFront && !apt && !older && r() < 0.6 ? Math.floor(r() * count) : -1;
         for (let c = 0; c < count; c++) {
           const u = f.a + (len * (c + 0.5)) / count, p = pt(f, u, 0, 0.4), wide = c === big && len / count > 2.6;
           if (covered(p[0], p[2], y + 1, i)) continue;
@@ -190,7 +191,7 @@ function house(k: Kit, b: Building, seed: number, older: boolean, lite: boolean,
       shrubs.push([b.x + u * c + z * s, b.z - u * s + z * c, 0.6 + r() * 0.5, r() < 0.28 ? 1 + Math.floor(r() * 3) : 0]);
     }
   }
-  if (b.g) { const c = r() < 0.8 ? WHITE : door, [kind, w] = GARAGE(b.g[2]); garageDoor(k, { axis: 'x', at: b.g[1], out: 1, a: 0, b: 0 }, b.g[0], b.g[2], c, frame, 0.02); hang(doors, b, kind, b.g[0], 0.02, b.g[1], w, c); }
+  if (b.g) { const gc = r(), c = gc < 0.62 ? WHITE : gc < 0.8 ? CREAM : gc < 0.92 ? TAN : DARK, [kind, w] = GARAGE(b.g[2]); garageDoor(k, { axis: 'x', at: b.g[1], out: 1, a: 0, b: 0 }, b.g[0], b.g[2], c, frame, 0.02); hang(doors, b, kind, b.g[0], 0.02, b.g[1], w, c); }
   if (r() < 0.5) {
     const m = list[main]!, x = m.r[0] + (m.r[2] - m.r[0]) * (r() < 0.5 ? 0.2 : 0.8), z = (m.r[1] + m.r[3]) / 2 - 0.8, top = m.eave + m.rise + 0.9;
     k.brick.box(x - 0.45, m.eave, z - 0.4, x + 0.45, top, z + 0.4, brick); k.trim.box(x - 0.52, top, z - 0.47, x + 0.52, top + 0.12, z + 0.47, STONE, '');
@@ -208,7 +209,7 @@ function garage(k: Kit, b: Building, seed: number, doors: Prop[]) {
   const r = rng(seed), q = b.w![0]!, w = q[2] - q[0], c = pick(r, SIDING), axis: Axis = r() < 0.6 ? 'z' : 'x', d = q[3] - q[1];
   for (const f of facesOf(q)) k.wall.face([pt(f, f.a, -0.2, 0), pt(f, f.b, -0.2, 0), pt(f, f.b, 2.6, 0), pt(f, f.a, 2.6, 0)], nrm(f), c);
   const s = axis === 'z' ? w : d;
-  roofOf(k, { r: q, eave: 2.6, rise: s * 0.24, axis, hip: false }, k.wall, pick(r, ROOF), c, 0.3, WHITE);
+  const o = b.o?.[0]; roofOf(k, { r: q, eave: 2.6, rise: o ? clamp(o[1] - o[0], 0.3, s * 0.5) : s * 0.24, axis: o ? (o[2] ? 'z' : 'x') : axis, hip: o ? o[3] === 1 : false }, k.wall, pick(r, ROOF), c, 0.3, WHITE);
   if (w > 2.8) { const f = facesOf(q)[0]!, gw = Math.min(w - 0.7, 4.9), [kind, sc] = GARAGE(gw), u = (q[0] + q[2]) / 2; garageDoor(k, f, u, gw, WHITE, WHITE, 0.02); if (f.axis === 'x' && f.out > 0) hang(doors, b, kind, u, 0.02, f.at, sc, WHITE); }
 }
 

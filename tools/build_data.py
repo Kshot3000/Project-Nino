@@ -478,7 +478,7 @@ def build_place(cfg, layers):
 
     # Sample listings: real houses picked by rule, invented prices and facts
     pick = [j for j, b in enumerate(buildings) if b["k"] == "h" and "d" in b and 95 < b["a"] < 330
-            and abs(b["x"]) < half * 0.72 and abs(b["z"]) < half * 0.72 and "n" in b]
+            and abs(b["x"]) < half * 0.72 and abs(b["z"]) < half * 0.72 and "n" in b and "t" not in b]
     rng.shuffle(pick)
     pick.sort(key=lambda j: math.hypot(buildings[j]["x"], buildings[j]["z"]) > 260)
     chosen = []
