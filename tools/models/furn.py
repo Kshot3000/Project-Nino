@@ -540,8 +540,14 @@ class Room:
         g = G(name='floor')
         g.quad([(x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0)], floor if not isinstance(floor, str) else mat('floor', floor, axis=faxis))
         g = G(name='ceiling')
-        k = .08 if crown else 0                     # stops behind the crown moulding, so no dark edge bakes in
+        k = .0848 if crown else 0                   # stops behind the crown moulding, so no dark edge bakes in
         g.quad([(x0 + k, y1 - k, h), (x1 - k, y1 - k, h), (x1 - k, y0 + k, h), (x0 + k, y0 + k, h)], mat('paint', ceil, rough=.95))
+        if crown:                                   # keeps daylight out of the hollow behind the crown; never exported
+            g, m, e, t, b = G(name='blocker'), mat('paint', '#8a857c', rough=1), .002, h + .003, h - .13
+            q = [(x0 - e, y0 - e), (x1 + e, y0 - e), (x1 + e, y1 + e), (x0 - e, y1 + e)]
+            g.quad([(x, y, t) for x, y in q], m)
+            for (ax, ay), (bx, by) in zip(q, q[1:] + q[:1]):
+                g.quad([(ax, ay, b), (bx, by, b), (bx, by, t), (ax, ay, t)], m)
 
     def wall(s, side, holes=(), base=True):
         """holes: (u, z0, w, h, kind). u is measured along +X or +Y in room coordinates (the centre of the hole)."""
@@ -554,7 +560,7 @@ class Room:
         hs = sorted((u * flip, z, w, h, k) for u, z, w, h, k in holes)
         m = mat('wall', s.walls.get(side, s.wallc))
         us = sorted({a, b, *[q for h in hs for q in (h[0] - h[2] / 2, h[0] + h[2] / 2)]})
-        top, low = s.h - (.095 if s.crown else 0), .125 if base else 0
+        top, low = s.h - (.0998 if s.crown else 0), .1265 if base else 0
         for u0, u1 in zip(us, us[1:]):
             z = low
             for z0, z1 in sorted((h[1], h[1] + h[3]) for h in hs if h[0] - h[2] / 2 < (u0 + u1) / 2 < h[0] + h[2] / 2) + [(top, top)]:
@@ -650,8 +656,8 @@ def curtains(g, x0, x1, z1, y=-.09, c='#ece6d9', w=.42, metal='#2c2b29', z0=.015
 
 def downlight(x, y, h, power=14):
     g = G(x, y, h, 0, 'can')
-    g.lathe(0, 0, -.004, [(.075, .004), (.075, 0), (.055, 0), (.05, .003)], mat('paint', '#fbfaf7'), 20)
-    g.lathe(0, 0, -.001, [(.05, 0), (0, 0)], mat('glow', '#fff0dc', power=9), 20)
+    g.lathe(0, 0, -.004, [(.05, .003), (.055, 0), (.075, 0), (.075, .004)], mat('paint', '#fbfaf7'), 20)
+    g.lathe(0, 0, -.003, [(0, 0), (.052, 0)], mat('glow', '#fff0dc', power=9), 20)
     l = bpy.data.lights.new('can', 'SPOT')
     l.energy, l.color, l.spot_size, l.spot_blend, l.shadow_soft_size = power, (1, .90, .79), 2.1, .9, .05
     o = bpy.data.objects.new('can', l)
