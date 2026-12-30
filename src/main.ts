@@ -17,7 +17,7 @@ import { clock, dayName, daylight, facing, sunOn } from './world/sun';
 import type { Building, Listing, PlaceData, PlaceInfo, Quality, RegionData, Season } from './types';
 import { clamp, distance, money, shortMoney } from './util';
 import { Grass } from './world/grass';
-import { Rooms, STOPS } from './world/rooms';
+import { roomPicture, Rooms, STOPS } from './world/rooms';
 import { makeMaterials, shared } from './world/materials';
 import { Place, type Track } from './world/place';
 import { loadProps } from './world/props';
@@ -210,7 +210,7 @@ async function start() {
 
   function openListing(i: number) {
     if (!place) return; stopTour(); if (inside) closeInside(); listing = place.data.listings[i]!; const l = listing, b = place.data.buildings[l.b]!, st = story(l, b); picked = l.b; placePins(); setMode('fly'); interest.open(`${money(l.price)}, ${l.street}`);
-    const thumbs = h('div', { class: 'thumbs' }, ...STOPS.map((o, k) => h('button', { onclick: () => void openInside(i, k) }, h('img', { src: `./models/rooms/${o.name.toLowerCase().replace(' ', '-')}.jpg`, alt: '', loading: 'lazy' }), h('span', {}, o.name))));
+    const thumbs = h('div', { class: 'thumbs' }, ...STOPS.map((o, k) => h('button', { onclick: () => void openInside(i, k) }, h('img', { src: roomPicture(o), alt: '', loading: 'lazy' }), h('span', {}, o.name))));
     show(false, h('div', { class: 'hero' }, shot(i), h('span', { class: 'sample' }, 'Sample listing')), h('button', { class: 'back', onclick: () => { homes(); } }, 'Back to homes'), h('p', { class: 'price' }, money(l.price)), h('h3', {}, l.street),
       h('dl', {}, ...([['Beds', l.beds], ['Baths', l.baths], ['Sq ft', l.sqft.toLocaleString('en-US')]] as const).map(([k, val]) => h('div', {}, h('dt', {}, k), h('dd', {}, String(val))))),
       h('button', { class: 'btn main', onclick: () => void tour(i) }, 'Take the tour'), h('div', { class: 'two' }, h('button', { class: 'btn', onclick: () => stand(b) }, 'Stand out front'), h('button', { class: 'btn', onclick: () => void openInside(i) }, 'Step inside')),
@@ -236,7 +236,7 @@ async function start() {
     picked = l.b; say(`${money(l.price)} on ${l.street}`, facts(l)); for (const [a, d, p] of [[0.9, 60, -0.5], [-0.7, 44, -0.34]] as const) { await rig.flyTo({ x: hx, z: hz, dist: d * wide, yaw: b.r + a, pitch: p }, 3.6); if (over()) return; }
     const near = [...l.near].sort((x, y) => x[2] - y[2])[0]; say(st.headline, near ? `${near[1]} is ${distance(near[2])} away` : l.street); if (!(await approach(b)) || over()) return;
     say('Come on in', 'A sample interior, not the inside of this home');
-    for (let k = 0; k < STOPS.length; k++) { if (k) await room(k); else await openInside(i, 0, true); if (over() || !inside) return; say(STOPS[k]!.name, STOPS[k]!.line); await wait(6.5); if (over()) return; }
+    for (let k = 0; k < STOPS.length; k++) { if (k) say(STOPS[k]!.name, STOPS[k]!.line); if (!(k ? await room(k) : await openInside(i, 0, true)) && !over() && inside) { stopTour(); return; } if (over() || !inside) return; say(STOPS[k]!.name, STOPS[k]!.line); await wait(k ? 4.5 : 1.6); if (over()) return; }
     if (over()) return; interest.toured(); openListing(i); toast('That’s the tour. Look around on your own, or contact the agent.');
   }
   const circle = (b: Building) => {
@@ -264,23 +264,29 @@ async function start() {
     if (rig.mode === 'fly') circle(b);
   }
 
-  async function openInside(i: number, at = 0, guided = false) {
-    if (!place) return; if (!guided) stopTour(); const mine = tourId; $('fade').classList.add('on'); await new Promise((r) => setTimeout(r, 480)); if (!place || mine !== tourId) { $('fade').classList.remove('on'); return; }
+  async function openInside(i: number, at = 0, guided = false): Promise<boolean> {
+    if (!place) return false; if (!guided) stopTour(); const mine = tourId; $('fade').classList.add('on'); await new Promise((r) => setTimeout(r, 480)); if (!place || mine !== tourId) { $('fade').classList.remove('on'); return false; }
     const opened = place.data.listings[i]!; interest.open(`${money(opened.price)}, ${opened.street}`);
     const rooms = new Rooms(mobile); inside = rooms; rig.mode = 'inside'; rig.pace = 1.15; setMode('inside'); $('modes').hidden = true; $('rooms').hidden = false; $('rooms').replaceChildren(...STOPS.map((s, k) => h('button', { onclick: () => { if (!cap.hidden) stopTour(); void room(k); } }, s.name)));
     const l = listing ?? place.data.listings[i]!;
     show(true, h('button', { class: 'back', onclick: () => { closeInside(); openListing(i); } }, 'Back outside'), h('h2', {}, `${money(l.price)}, ${l.street}`), h('p', { class: 'small' }, 'This is a sample interior, not the inside of this home. With a listing feed connected, the home’s own photos or 3D scan open here.'));
-    await room(at, true); if (inside === rooms || !inside) $('fade').classList.remove('on');
+    const ok = await room(at, true); if (inside === rooms || !inside) $('fade').classList.remove('on'); return ok;
   }
-  /** Walks to a stop in the same room, or fades to another room. */
-  async function room(k: number, dark = false) {
-    const set = inside; if (!set) return; stop = k; document.querySelectorAll('#rooms button').forEach((b, j) => b.setAttribute('aria-pressed', String(j === k))); const walk = set.here(k);
-    if (!walk && !dark) { $('fade').classList.add('on'); await new Promise((r) => setTimeout(r, 430)); if (inside !== set || stop !== k) return; }
+  /** Walks to a stop through the home, or fades to a room that isn't joined up yet. */
+  async function room(k: number, dark = false): Promise<boolean> {
+    const set = inside; if (!set) return false; stop = k; document.querySelectorAll('#rooms button').forEach((b, j) => b.setAttribute('aria-pressed', String(j === k))); const walk = !dark && set.reachable(k);
+    if (!walk && !dark) { $('fade').classList.add('on'); await new Promise((r) => setTimeout(r, 430)); if (inside !== set || stop !== k) return false; }
     try {
-      const p = await set.go(k); if (!p || inside !== set || stop !== k) return; interest.room(STOPS[k]!.name);
-      if (walk) void rig.guide([[p.x, p.z]], p.yaw); else { rig.stand(p.x, p.z, 0, p.yaw, p.pitch); rig.collide = (x, z) => set.clampTo(x, z); }
+      if (walk) { const way = set.walkTo(k); if (way) { return await rig.guide(way.points, way.yaw); } }
+      const p = await set.go(k); if (!p || inside !== set || stop !== k) return false; interest.room(STOPS[k]!.name); rig.stand(p.x, p.z, p.floor, p.yaw, p.pitch); rig.collide = (x, z) => set.hold(x, z);
     } catch (e) { console.error(e); toast('That room didn’t load. Check your connection and try again.'); }
-    if (!walk && !dark) $('fade').classList.remove('on');
+    if (!dark) $('fade').classList.remove('on'); return true;
+  }
+  const pressRoom = () => document.querySelectorAll('#rooms button').forEach((b, j) => b.setAttribute('aria-pressed', String(j === stop)));
+  /** Out of the front door and onto the step, facing the street. */
+  async function stepOut() {
+    const b = picked !== null && place ? place.data.buildings[picked] : undefined; if (!inside || !b) return; $('fade').classList.add('on'); const set = inside; await new Promise((r) => setTimeout(r, 430)); if (inside !== set) return;
+    closeInside(); setMode('walk'); const p = path(b); rig.mode = 'walk'; rig.stand(p.step[0], p.step[1], 0, b.r + Math.PI, 0); $('fade').classList.remove('on');
   }
   function closeInside() { if (!inside) return; inside.dispose(); inside = null; rig.endGuide(); rig.pace = 1.5; rig.collide = outdoors; $('rooms').hidden = true; $('modes').hidden = !place; rig.mode = 'fly'; rig.cam.position.set(rig.target.x, 60, rig.target.z + 40); shadowDirty = 4; setMode('fly'); }
 
@@ -339,7 +345,7 @@ async function start() {
 
   // Clicking and pointing
   rig.onTap = (x, y) => {
-    $('lightbox').hidden = true; $('light').setAttribute('aria-expanded', 'false'); if (inside) { const g = rig.ground(x, y); if (g) { const [gx, gz] = inside.clampTo(g.x, g.z); rig.strollTo(gx, gz); } return; } if (!place || rig.flying) return; const ray = rig.ray(x, y), hit = place.hit(ray), g = rig.ground(x, y), gd = g ? g.distanceTo(ray.o) : 1e9;
+    $('lightbox').hidden = true; $('light').setAttribute('aria-expanded', 'false'); if (inside) { const { o, d } = rig.ray(x, y); if (d.y > -0.05) return; const t = (rig.floor - o.y) / d.y, gx = o.x + d.x * t, gz = o.z + d.z * t, way = inside.walkNear(gx, gz); if (way) void rig.guide(way); else { const [hx, hz] = inside.hold(gx, gz); rig.strollTo(hx, hz); } return; } if (!place || rig.flying) return; const ray = rig.ray(x, y), hit = place.hit(ray), g = rig.ground(x, y), gd = g ? g.distanceTo(ray.o) : 1e9;
     if (hit && hit.t < gd && (rig.mode === 'fly' ? rig.dist < 900 : hit.t < 120)) openHouse(hit.i); else if (rig.mode === 'walk' && g && gd < 90) rig.strollTo(g.x, g.z);
   };
   const tip = $('tip'); let hoverAt = 0;
@@ -369,6 +375,7 @@ async function start() {
 
   // Frame loop
   let last = performance.now(), slow = 0, frames = 0, n = 0; const focus = new THREE.Vector3(), lastSun = new THREE.Vector4();
+  let leaving = false;
   const frame = (now: number) => {
     const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now; n++; shared.uTime.value += dt;
     if (drive && place && rig.mode === 'drive') {
@@ -377,6 +384,7 @@ async function start() {
       rig.place(place.data.x + p.x - Math.cos(dirA) * 1.6, 1.55, place.data.z + p.z + Math.sin(dirA) * 1.6);
     }
     shiftView(); rig.update(dt); const cam = rig.cam, low = cam.position.y < 12;
+    if (inside && !leaving) { const t = inside.track(cam.position.x, cam.position.z, dt); rig.floor += (t.floor - rig.floor) * Math.min(1, dt * 14); if (t.moved && !rig.guided) stop = inside.stop; if (t.moved) { interest.room(STOPS[inside.stop]!.name); pressRoom(); } if (t.out) { leaving = true; void stepOut().finally(() => (leaving = false)); } }
     if (!inside) {
       place?.update(dt, cam.position, sky.night); if (rig.mode === 'fly' && !rig.flying) focus.copy(rig.target); else { const l = Math.min(400, cam.position.y * 1.3 + 22); focus.set(cam.position.x - Math.sin(rig.yaw) * l, 0, cam.position.z - Math.cos(rig.yaw) * l); }
       const ext = clamp(cam.position.y * 1.5 + 60, 75, 6000), key = lastSun; sky.follow(focus, ext); sky.refresh();

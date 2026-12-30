@@ -146,3 +146,4 @@ body.touring #panel,body.touring #modes,body.touring #rooms,body.touring #street
   body.moving #steps{display:none}#real{bottom:calc(var(--sheet,0px) + 84px)}
   body.moving #street{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sheet,0px) + 216px);white-space:nowrap}
 }
+@media(min-width:821px){#rooms{max-width:calc(100vw - 420px);overflow-x:auto;scrollbar-width:none}#rooms button{flex:none}}
