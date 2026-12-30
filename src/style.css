@@ -92,6 +92,8 @@ body.filming header,body.filming #panel,body.filming #dock,body.filming #tip,bod
 .sun{display:grid;gap:10px}.sun .seg{box-shadow:none;background:#e6ece6}.sun .seg button{flex:1;padding:0 8px}
 .sunrow{display:grid;gap:1px;font-size:15px}.sunrow>i{position:relative;height:8px;border-radius:9px;background:#dbe3dc;margin-top:4px;overflow:hidden}.sunrow>i>i{position:absolute;top:0;bottom:0;background:#e9a21b}
 /* The agent */
+.tick{display:flex;gap:10px;align-items:center;font-weight:600;font-size:15px;min-height:44px}dialog .tick input{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--sign)}
+.share{margin:6px 0 0;padding-left:20px;font-size:14px}dialog details summary{cursor:pointer;font-size:14px}.lead dd{white-space:pre-line}
 .agent{display:grid;grid-template-columns:56px 1fr;gap:10px 12px;align-items:center;border-top:1px solid var(--line);padding-top:14px}
 .agent b{display:block;font-size:18px;line-height:1.2}.agent div>span{font-size:14px;color:var(--soft)}.agent .two{grid-column:1/-1}
 .agent .two>:only-child{grid-column:1/-1}

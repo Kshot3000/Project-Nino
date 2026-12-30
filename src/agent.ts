@@ -10,7 +10,7 @@ export interface Agent {
   /** optional address that receives inquiries as JSON; without it the visitor's email app opens */
   leads: string;
 }
-export interface Lead { home: string; name: string; contact: string; want: string; message: string; seen: string[]; rooms: string[] }
+export interface Lead { home: string; name: string; contact: string; want: string; message: string; activity: string[] }
 
 /** Shown inside a realtor's own site. That site has the header and contact form, so this page leaves them out. */
 export const embedded = (() => { if (new URLSearchParams(location.search).has('embed')) return true; try { return window.parent !== window && window.parent.location.origin === location.origin; } catch { return false; } })();
@@ -85,21 +85,24 @@ export function openStudio() {
 
 const WANTS = ['See it in person', 'A video call tour', 'Ask a question'];
 /** The contact form. In the demo it shows the realtor what would arrive, and sends nothing. */
-export function openContact(home: string, seen: string[], rooms: string[], start = '') {
+export function openContact(home: string, activity: string[], start = '') {
+  // Off until the visitor ticks it, with the exact lines on show
+  const box = h('input', { type: 'checkbox', name: 'share' }) as HTMLInputElement, lines = h('ul', { class: 'share' }, ...activity.map((a) => h('li', {}, a)));
+  const share = activity.length ? h('div', {}, h('label', { class: 'tick' }, box, `Also share what I looked at with ${agent.demo ? 'the agent' : agent.name}`), h('details', {}, h('summary', {}, 'See what that includes'), lines)) : null;
   const status = h('p', { class: 'small', role: 'status' });
   const form = h('form', {}, h('p', { class: 'small' }, home),
     h('fieldset', {}, h('legend', {}, 'What would you like?'), h('div', { class: 'choices' }, ...WANTS.map((w, i) => h('label', {}, h('input', { type: 'radio', name: 'want', value: w, ...(i === (start ? 2 : 0) ? { checked: '' } : {}) }), w)))),
     field('Your name', 'name', { required: '', autocomplete: 'name' }), field('Phone or email', 'contact', { required: '' }), h('label', {}, 'Message', h('textarea', { name: 'message', rows: 3 }, start)),
-    h('p', { class: 'small' }, `Your message includes the homes and rooms you looked at here, so ${agent.demo ? 'the agent' : agent.name} can help.`), status, h('button', { class: 'btn main', type: 'submit' }, 'Send')) as HTMLFormElement;
+    ...(share ? [share] : []), status, h('button', { class: 'btn main', type: 'submit' }, 'Send')) as HTMLFormElement;
   const d = dialog(`Contact ${agent.demo && agent.name === 'Your Name' ? 'the agent' : agent.name}`, form);
   form.addEventListener('submit', (e) => {
-    e.preventDefault(); const v = read(form), lead: Lead = { home, name: v.name ?? '', contact: v.contact ?? '', want: v.want ?? '', message: v.message ?? '', seen, rooms };
+    e.preventDefault(); const v = read(form), lead: Lead = { home, name: v.name ?? '', contact: v.contact ?? '', want: v.want ?? '', message: v.message ?? '', activity: box.checked ? activity : [] };
     if (agent.demo) return form.replaceWith(preview(lead, () => d.close()));
     const done = () => form.replaceWith(h('p', {}, `Sent. ${agent.name} will get back to you.`));
     if (agent.leads) { status.textContent = 'Sending…'; fetch(agent.leads, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(lead) }).then((r) => { if (!r.ok) throw new Error(String(r.status)); done(); }).catch(() => (status.textContent = `That didn’t send. Please try again${agent.phone ? ` or call ${agent.phone}` : ''}.`)); return; }
     location.href = `mailto:${agent.email}?subject=${encodeURIComponent(`${lead.want}: ${home}`)}&body=${encodeURIComponent(leadText(lead))}`; status.textContent = 'Your email app should open with the message ready to send.';
   });
 }
-export const leadText = (l: Lead) => [`${l.name} (${l.contact})`, `Wants: ${l.want}`, `Home: ${l.home}`, l.message, l.seen.length ? `Homes viewed: ${l.seen.join('; ')}` : '', l.rooms.length ? `Rooms visited: ${l.rooms.join(', ')}` : ''].filter(Boolean).join('\n');
+export const leadText = (l: Lead) => [`${l.name} (${l.contact})`, `Wants: ${l.want}`, `Home: ${l.home}`, l.message, ...(l.activity.length ? ['They chose to share what they looked at:', ...l.activity.map((a) => `- ${a}`)] : [])].filter(Boolean).join('\n');
 const preview = (l: Lead, close: () => void) => h('div', { class: 'lead' }, h('p', {}, 'This is a demo, so nothing was sent. On your site, this would reach you right away:'),
-  h('dl', {}, ...([['From', `${l.name}, ${l.contact}`], ['Wants', l.want], ['Home', l.home], ['Message', l.message], ['Homes viewed', l.seen.join('; ')], ['Rooms visited', l.rooms.join(', ')]] as const).filter(([, x]) => x).map(([k, x]) => h('div', {}, h('dt', {}, k), h('dd', {}, x)))), h('button', { class: 'btn main', onclick: close }, 'Done'));
+  h('dl', {}, ...([['From', `${l.name}, ${l.contact}`], ['Wants', l.want], ['Home', l.home], ['Message', l.message], ['Chose to share', l.activity.join('\n')]] as const).filter(([, x]) => x).map(([k, x]) => h('div', {}, h('dt', {}, k), h('dd', {}, x)))), h('button', { class: 'btn main', onclick: close }, 'Done'));
