@@ -3,6 +3,7 @@ import { Vector3 } from 'three';
 import { h, money, month, report, still } from './main.js';
 import { Dive } from './dive.js';
 import { dollhouse } from './dollhouse.js';
+import { twoFloors } from './mesh.js';
 import { Model, ease } from './model.js';
 import { clamp, clock, mix, smooth, sun } from './sky.js';
 
@@ -36,8 +37,8 @@ function story(box) {
   const plan = (d) => {
     const c = d.sale.reduce((a, q) => [a[0] + d.b[q.b][1] / d.sale.length, a[1] + d.b[q.b][2] / d.sale.length], [0, 0]);
     let best = [1e9, 0, 0]; for (const q of d.sold) { const b = d.b[q[0]], near = d.sold.map((o) => d.b[o[0]]).map((o) => [Math.hypot(o[1] - b[1], o[2] - b[2]), o]).sort((x, y) => x[0] - y[0]).slice(0, 6), score = near.reduce((t, n) => t + n[0], 0) + Math.hypot(b[1], b[2]) * 0.4; if (score < best[0]) best = [score, near.reduce((t, n) => t + n[1][1], 0) / near.length, near.reduce((t, n) => t + n[1][2], 0) / near.length]; }
-    const f = d.b[d.sale[home].b];
-    keys = [front ?? { ...whole(), hour: 8.4 }, { ...frame({ x: c[0], y: 0, z: c[1], dist: 1050, yaw: 1.15, pitch: 0.66, far: 1.35 }), hour: 12.5 }, { ...frame({ x: best[1], y: 12, z: best[2], dist: 520, yaw: 1.75, pitch: 0.5, far: 1.3 }), hour: 16.8 }, { ...frame({ x: f[1], y: 4, z: f[2], dist: 60, yaw: f[3] + 0.6, pitch: 0.86, far: 1.3, oyp: 0.2 }), hour: litAt(f[3]) }];
+    const f = d.b[d.sale[home].b], two = twoFloors(f[5], f[4], f[8]);
+    keys = [front ?? { ...whole(), hour: 8.4 }, { ...frame({ x: c[0], y: 0, z: c[1], dist: 1050, yaw: 1.15, pitch: 0.66, far: 1.35 }), hour: 12.5 }, { ...frame({ x: best[1], y: 12, z: best[2], dist: 520, yaw: 1.75, pitch: 0.5, far: 1.3 }), hour: 16.8 }, { ...frame({ x: f[1], y: two ? 6 : 4, z: f[2], dist: two ? 78 : 60, yaw: f[3] + 0.6, pitch: 0.86, far: two ? 1.4 : 1.3, oyp: 0.2 }), hour: litAt(f[3]) }];
     // Turn the short way round to the house
     for (let i = 1; i < 4; i++) while (keys[i].yaw - keys[i - 1].yaw > Math.PI) keys[i].yaw -= 2 * Math.PI; for (let i = 1; i < 4; i++) while (keys[i].yaw - keys[i - 1].yaw < -Math.PI) keys[i].yaw += 2 * Math.PI;
   };
@@ -55,7 +56,7 @@ function story(box) {
     if (!manual && Math.abs(v.hour - +$('[data-sun]', host).value) > 0.03) clockTo(v.hour);
   };
   const read = () => { const r = box.getBoundingClientRect(), p = clamp(-r.top / (r.height - innerHeight)); goal = Math.min(3, p * 3.35); if (still) goal = Math.round(goal); const n = Math.round(goal); if (n !== step) { says.forEach((e, i) => { e.style.setProperty('--way', i > n ? 1 : -1); e.classList.toggle('on', i === n); e.inert = i !== n; }); step = n; host.classList.toggle('away', n > 0); } model.wake(); };
-  says.forEach((e, i) => { e.inert = i > 0; }); addEventListener('scroll', () => { if (now === scene && ready) read(); }, { passive: true }); addEventListener('resize', () => { if (model.d && now === scene) { plan(model.d); apply(); } });
+  says.forEach((e, i) => { e.inert = i > 0; }); addEventListener('scroll', () => { if (now === scene && ready) read(); }, { passive: true }); addEventListener('resize', () => { if (model?.d && now === scene) { plan(model.d); apply(); } });
   if (matchMedia('(hover:hover)').matches && !still) host.addEventListener('pointermove', (e) => { lean = [(e.clientX / innerWidth - 0.5) * -0.16, (e.clientY / innerHeight - 0.5) * 0.09]; model.wake(); });
   scene.beat = (dt) => {
     if (busy) return; const near = 1 - Math.exp(-dt * 5.5); model.sway[0] += (lean[0] - model.sway[0]) * near * 0.5; model.sway[1] += (lean[1] - model.sway[1]) * near * 0.5; if (!still && !model.slow && s < 1) drift += dt * 0.022 * (1 - s);
@@ -74,7 +75,7 @@ function story(box) {
     host.classList.remove('diving'); busy = false; read(); s = scrollY < innerHeight / 2 ? s : goal; weather.offer($('[data-now]', host), (v) => { manual = { v, s: goal }; clockTo(v); }, () => { manual = null; });
   };
   // A search in plain words: fly to each home that matches
-  const list = $('[data-matches]', host), press = () => $$('[data-go]', host).forEach((o) => o.setAttribute('aria-pressed', o.dataset.go === id)), idle = async () => { for (let i = 0; busy && i < 80; i++) await wait(100); };
+  const list = $('[data-matches]', host), press = () => $$('[data-go]', host).forEach((o) => { const on = o.dataset.go === id, bar = o.parentElement; o.setAttribute('aria-pressed', on); if (on) bar.scrollTo({ left: o.offsetLeft - bar.offsetLeft - (bar.clientWidth - o.offsetWidth) / 2, behavior: still ? 'auto' : 'smooth' }); }), idle = async () => { for (let i = 0; busy && i < 80; i++) await wait(100); };
   const clear = async () => { if (!asked) return; asked = front = null; tour++; list.hidden = true; host.classList.remove('asking'); dispatchEvent(new Event('model:tone')); drift = 0; plan(model.d); busy = true; await model.to({ ...only(keys[0]), hour: keys[0].hour, sale: 0 }, 1600); busy = false; model.wake(); };
   const fly = async (m, found) => {
     const mine = ++tour; $$('.picks button', list).forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === m.id)); const at = found.indexOf(m);

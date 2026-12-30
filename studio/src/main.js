@@ -1,4 +1,5 @@
 import './style.css';
+import { brand, clean, guideData, link, save } from './brand.js';
 
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)], D = document.body.dataset, root = D.root;
 /** Text always goes in as text, never as markup. */
@@ -18,12 +19,24 @@ const ask = $('#ask'), hint = $('[data-done]', ask).textContent;
 export const openAsk = (about = '') => { const p = $('[data-about]', ask); p.hidden = !about; p.textContent = about ? `About: ${about}` : ''; p.dataset.about = about; $('[data-done]', ask).textContent = hint; $('select', ask).value = /worth/.test(about) ? 'What my home is worth' : /^(Sell|My home)/.test(about) ? 'Selling' : /home on|saved homes|^Home:/.test(about) ? 'A specific home' : /^(Buy|New homes)/.test(about) ? 'Buying' : about ? 'Something else' : 'Buying'; if (!ask.open) ask.showModal(); };
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-ask]'); if (b) openAsk(b.dataset.ask); if (e.target.closest('[data-close]') || e.target === ask) ask.close(); });
 $$('[data-contact]').forEach((f) => f.addEventListener('submit', async (e) => {
-  e.preventDefault(); const v = Object.fromEntries(new FormData(f)), about = $('[data-about]', f).dataset.about, how = e.submitter?.value ?? 'email', done = $('[data-done]', f);
+  e.preventDefault(); if (brand) { $('[data-done]', f).textContent = `This is a preview, so nothing is sent. On the real site this message reaches ${brand.first}.`; return; } const v = Object.fromEntries(new FormData(f)), about = $('[data-about]', f).dataset.about, how = e.submitter?.value ?? 'email', done = $('[data-done]', f);
   const text = `Hi ${D.first},\n\n${v.msg || `I have a question about ${v.why.toLowerCase()}.`}\n${about ? `\nAbout: ${about}` : ''}\nTopic: ${v.why}\n\n${v.name}\n${v.reach}`;
   if (D.leads) { try { const r = await fetch(D.leads, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...v, about, page: location.href }) }); if (r.ok) { done.textContent = `Sent. ${D.first} will get back to you.`; f.reset(); return; } } catch { /* fall through to the visitor's own app */ } }
   location.href = how === 'text' ? `sms:+1${D.tel}?&body=${encodeURIComponent(text)}` : `mailto:${D.email}?subject=${encodeURIComponent(about || v.why)}&body=${encodeURIComponent(text)}`;
   done.textContent = `Your ${how === 'text' ? 'messages' : 'email'} app should open with the message written. Send it from there. If nothing opened, write to ${D.email}.`;
 }));
+
+// ---- The site with another realtor's name on it
+const made = $('[data-made]'), note = h('dialog', { class: 'small', 'aria-labelledby': 'made-h' }); if (brand && made) {
+  made.hidden = false; made.textContent = 'Preview'; made.setAttribute('aria-label', `This is a preview made for ${brand.name}`); const said = h('p', { class: 'note', role: 'status' });
+  note.append(h('div', { class: 'dtop' }, h('h2', { id: 'made-h' }, `Made for ${brand.first}`), h('button', { type: 'button', class: 'x', 'aria-label': 'Close', onclick: () => note.close() }, '×')), h('p', {}, `This is a preview, not ${brand.name}’s real website. Homes are samples and forms send nothing.`), h('div', { class: 'acts' }, h('button', { type: 'button', class: 'btn red', onclick: async () => { const url = link(brand); try { if (navigator.share && matchMedia('(pointer:coarse)').matches) { await navigator.share({ title: document.title, url }); return; } await navigator.clipboard.writeText(url); said.textContent = brand.photo ? 'Link copied. The photo stays on this device, so it isn’t in the link.' : 'Link copied.'; } catch (e) { if (e.name !== 'AbortError') said.textContent = url; } } }, 'Share this preview'), h('a', { class: 'btn', href: `${root}your-name.html` }, 'Change it'), h('button', { type: 'button', class: 'btn', onclick: () => { save(null); location.href = `${root}index.html`; } }, 'Back to the original')), said); document.body.append(note); made.addEventListener('click', () => note.showModal());
+}
+const B = $('[data-brand]'); if (B) {
+  const small = (file) => new Promise((ok) => { const i = new Image(), u = URL.createObjectURL(file); i.onload = () => { const c = document.createElement('canvas'), s = Math.min(i.width, i.height); c.width = c.height = 400; c.getContext('2d').drawImage(i, (i.width - s) / 2, Math.max(0, (i.height - s) * 0.2), s, s, 0, 0, 400, 400); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', 0.85)); }; i.onerror = () => ok(''); i.src = u; });
+  if (brand) { for (const k of ['name', 'brokerage', 'phone']) B.elements[k].value = brand[k]; const same = $$('[name=color]', B).find((r) => r.value === brand.color); if (same) same.checked = true; else if (brand.color) { $$('[name=color]', B).forEach((r) => { r.checked = false; }); B.elements.other.value = brand.color; } $('[data-unbrand]').hidden = false; }
+  B.elements.other.addEventListener('input', () => $$('[name=color]', B).forEach((r) => { r.checked = false; })); $('[data-unbrand]').addEventListener('click', () => { save(null); location.href = `${root}index.html`; });
+  B.addEventListener('submit', async (e) => { e.preventDefault(); const v = Object.fromEntries(new FormData(B)), file = B.elements.photo.files[0], b = clean({ ...v, color: v.color ?? v.other, photo: file ? await small(file) : brand?.photo }); if (!b) { $('[data-brand-note]').textContent = 'Type your name first.'; return; } if (!save(b)) { $('[data-brand-note]').textContent = 'This browser won’t keep the preview. Turn off private browsing and try again.'; return; } try { sessionStorage.removeItem('dived'); } catch { /* fine */ } location.href = `${root}index.html`; });
+}
 
 // ---- The walkable explorer
 addEventListener('message', (e) => { if (e.origin !== location.origin || e.data?.type !== 'nino:contact') return; const m = e.data.home; openAsk(m ? `${m.index == null ? 'Home: ' : 'The sample home on '}${m.street}${m.price ? `, ${money(m.price)}` : ''}` : ''); });
@@ -100,4 +113,4 @@ export async function report(r) {
 // ---- The model loads after the words
 if (stages.length) import('./scenes.js').then((m) => m.start()).catch((e) => console.warn('The 3D model could not start.', e));
 // The voice guide is made in ../site and brings its own button and panel
-if (D.voice) { const css = getComputedStyle(document.documentElement), here = new URL(root || './', location.href).href; window.ninoGuide = { base: here, color: css.getPropertyValue('--blue').trim(), accent: css.getPropertyValue('--red').trim(), font: 'Hanken, "Segoe UI", Arial, sans-serif', contact: openAsk }; const s = document.createElement('script'); s.type = 'module'; s.src = new URL(D.voice, here).href; s.onerror = () => s.remove(); document.head.append(s); }
+if (D.voice) void (async () => { const css = getComputedStyle(document.documentElement), here = new URL(root || './', location.href).href; window.ninoGuide = { base: here, color: css.getPropertyValue('--blue').trim(), accent: css.getPropertyValue('--red').trim(), font: 'Hanken, "Segoe UI", Arial, sans-serif', contact: openAsk, ...(brand ? await guideData(new URL('..', new URL(D.voice, here))).catch(() => ({})) : {}) }; const s = document.createElement('script'); s.type = 'module'; s.src = new URL(D.voice, here).href; s.onerror = () => s.remove(); document.head.append(s); })();
