@@ -274,7 +274,9 @@ async function start() {
   // The film for a listing pitch: over the town, down and around one home, to the street, and up to what sold nearby
   const plain = (a: string) => a.toLowerCase().replace(/[.,]/g, '').replace(/\s+/g, ' ').trim(), tell = (m: object) => { if (window.parent !== window) window.parent.postMessage(m, '*'); };
   const byAddress = (a: string) => place!.data.buildings.findIndex((b) => b.n && plain(b.n) === plain(a));
+  let filmId = 0;
   async function film(address: string, sales: string[]) {
+    const mine = ++filmId;
     if (!place || !where) return; const i = byAddress(address), body = document.body.classList; if (i < 0) { body.remove('filming'); tell({ type: 'nino:film', state: 'missing' }); return; }
     stopTour(); if (inside) closeInside(); const b = place.data.buildings[i]!, [x, z] = world(b, 0, 1), [sx3, sz3] = path(b).street, back = Math.hypot(sx3 - x, sz3 - z), t = where, a = b.r, turn = a - Math.PI * 2; picked = i; listing = null; setMode('fly'); show(false); setPins([]); body.add('filming');
     tell({ type: 'nino:still', image: still(b) }); tell({ type: 'nino:film', state: 'playing' }); const near = (d: number) => (innerWidth < innerHeight ? d * 1.5 : d);
@@ -283,7 +285,7 @@ async function start() {
       { t: 0, x: t.x, y: 0, z: t.z, dist: 2900, yaw: a + 2.5, pitch: -0.72 }, { t: 4.6, x: t.x * 0.4 + x * 0.6, y: 0, z: t.z * 0.4 + z * 0.6, dist: 760, yaw: a + 1.8, pitch: -0.56 },
       { t: 8.2, x, y: 2, z, dist: near(66), yaw: a + 1.05, pitch: -0.42 }, { t: 11.6, x, y: 2, z, dist: near(48), yaw: a - 1.6, pitch: -0.36 }, { t: 15.4, x, y: 2, z, dist: near(46), yaw: a - 4.6, pitch: -0.32 }, street, { ...street, t: 21.4 },
       { t: 26, x, y: 0, z, dist: near(340), yaw: turn + 0.35, pitch: -0.72 }]);
-    clearTimeout(timer); soldPins(sales); if (!finished) body.remove('filming'); tell({ type: 'nino:film', state: 'ended' });
+    clearTimeout(timer); if (mine !== filmId) return; soldPins(sales); if (!finished) body.remove('filming'); tell({ type: 'nino:film', state: 'ended' });
   }
   const soldPins = (list: string[]) => setPins(list.flatMap((s) => { const i = byAddress(s), b = i < 0 ? undefined : place!.data.buildings[i]!; if (!b?.s) return []; const [x, z] = world(b, 0, 0); return [pin('sale sold', shortMoney(b.s[0]![1]), x, b.h + 3, z, 1600, () => { document.body.classList.remove('filming'); openHouse(i); })]; }));
   /** A picture of the front of a house, large enough to print. */

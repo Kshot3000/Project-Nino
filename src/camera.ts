@@ -25,7 +25,7 @@ export class Rig {
   stick = { x: 0, y: 0 };
   /** Height of the floor under the visitor's feet, and how fast they walk in metres a second. */
   floor = 0; pace = 1.5;
-  private gait = 0; private route?: Route; private film?: { keys: Shot[]; t: number; done: (finished: boolean) => void }; private lookedAt = -1e9;
+  private gait = 0; private route?: Route; private film?: { keys: Shot[]; t: number; at?: number; done: (finished: boolean) => void }; private lookedAt = -1e9;
   bounds = { x: 0, z: 0, half: 9000, min: 25, max: 22000 };
   onTap: (x: number, y: number) => void = () => {}; onHover: (x: number, y: number) => void = () => {}; onMove: () => void = () => {};
   collide?: (x: number, z: number) => [number, number];
@@ -132,7 +132,8 @@ export class Rig {
   update(dt: number) {
     const c = this.cam;
     if (this.film) {
-      const f = this.film; f.t += dt; const s = this.frameOf(f.keys, f.t), h = Math.cos(s.pitch) * s.dist; this.yaw = s.yaw; this.pitch = s.pitch; this.target.set(s.x, 0, s.z); this.dist = s.dist;
+      const f = this.film, now = performance.now(); f.t += Math.min(0.4, (now - (f.at ?? now)) / 1000); f.at = now; // Real time, so a slow computer still gets a 26 second film
+      const s = this.frameOf(f.keys, f.t), h = Math.cos(s.pitch) * s.dist; this.yaw = s.yaw; this.pitch = s.pitch; this.target.set(s.x, 0, s.z); this.dist = s.dist;
       c.position.set(s.x + Math.sin(s.yaw) * h, Math.max(1.5, s.y + Math.sin(-s.pitch) * s.dist), s.z + Math.cos(s.yaw) * h); if (f.t >= f.keys[f.keys.length - 1]!.t) this.stopFilm(true);
     } else if (this.flight) {
       const f = this.flight; f.t = Math.min(1, f.t + dt / f.time); const t = f.t, e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
