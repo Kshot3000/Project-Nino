@@ -67,7 +67,7 @@ data(id, yard) {
     if (this.town && animate && !this.still) await this.to({ rise: 0 }, 520); if (turn !== this.turn) return null;
     this.town?.forEach((o) => { this.scene.remove(o); o.geometry.dispose(); o.dispose?.(); }); this.fold();
     const solids = parts.map((p, i) => { const o = new Mesh(solid(p), this.mat); o.receiveShadow = true; if (i) { o.castShadow = true; o.customDepthMaterial = this.depth; } return o; });
-    this.town = [...solids, ...trees(d, this.treeMat, this.treeDepth, this.small ? 0.5 : 0.72, !this.small), ...this.pins(d), ...this.traffic(d)]; this.town.forEach((o) => { o.frustumCulled = false; this.scene.add(o); }); this.d = d; this.id = id; this.fitted = null;
+    this.town = [...solids, ...trees(d, this.treeMat, this.treeDepth, this.thin ? 0.3 : this.small ? 0.5 : 0.72, !this.small), ...this.pins(d), ...this.traffic(d)]; this.town.forEach((o) => { o.frustumCulled = false; this.scene.add(o); }); this.d = d; this.id = id; this.fitted = null;
     this.set({ rise: 0 }); this.wake(); return d;
   }
   /** A stick and ball over each recorded sale; taller means a higher price. */
@@ -130,7 +130,13 @@ data(id, yard) {
     // Small screens draw the slow background traffic at half rate
     this.odd = !this.odd; const moving = this.town && !this.still, busy = this.dirty || this.anims.size; this.dirty = false; this.lag = (this.lag ?? 0) + dt;
     if (busy || !this.small || this.odd) { if (moving && !this.space) this.drive(this.lag); if (this.flakes?.visible) this.flakes.material.uniforms.t.value += this.lag; this.lag = 0; this.draw(); }
+    this.pace(now);
     if (!this.raf && ((moving && !this.slow) || this.anims.size || this.dirty)) this.raf = requestAnimationFrame(this.tick);
+  }
+  /** Watches how long frames really take, and draws fewer pixels, then fewer trees, on a device that can't keep up. */
+  pace(now) {
+    const gap = now - (this.before ?? 0); this.before = now; if (gap > 300 || this.slow) return; this.gap = (this.gap ?? 16) * 0.92 + gap * 0.08; this.frames = (this.frames ?? 0) + 1; if (this.frames < 40 || this.gap < 38) return;
+    this.frames = 0; this.gap = 16; const p = this.r.getPixelRatio(); if (p > 1) { this.r.setPixelRatio(Math.max(1, p * 0.75)); this.resize(); } else if (!this.thin) { this.thin = true; this.town?.forEach((o) => { if (o.isInstancedMesh && o.material === this.treeMat) o.count = Math.ceil(o.count * 0.55); }); this.r.shadowMap.needsUpdate = true; }
   }
   paint() {
     const s = sun(this.hour), c = colors(this.hour), day = smooth(-0.04, 0.1, s.alt), low = Math.max(s.y, 0.3), k = Math.hypot(s.x, s.z) || 1, flat = Math.sqrt(1 - low * low); this.dir = new Vector3((s.x / k) * flat, low, (s.z / k) * flat);

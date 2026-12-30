@@ -16,12 +16,13 @@ if (document.body.classList.contains('over')) { addEventListener('scroll', bar, 
 
 // ---- Contact
 const ask = $('#ask'), hint = $('[data-done]', ask).textContent;
-export const openAsk = (about = '') => { const p = $('[data-about]', ask); p.hidden = !about; p.textContent = about ? `About: ${about}` : ''; p.dataset.about = about; $('[data-done]', ask).textContent = hint; $('select', ask).value = /worth/.test(about) ? 'What my home is worth' : /^(Sell|My home)/.test(about) ? 'Selling' : /home on|saved homes|^Home:/.test(about) ? 'A specific home' : /^(Buy|New homes)/.test(about) ? 'Buying' : about ? 'Something else' : 'Buying'; if (!ask.open) ask.showModal(); };
+export const openAsk = (about = '', looked = []) => { const S = $('[data-share]', ask); S.hidden = !looked.length; $('input', S).checked = false; $('ul', S).replaceChildren(...looked.map((t) => h('li', {}, t))); const p = $('[data-about]', ask); p.hidden = !about; p.textContent = about ? `About: ${about}` : ''; p.dataset.about = about; $('[data-done]', ask).textContent = hint; $('select', ask).value = /worth/.test(about) ? 'What my home is worth' : /^(Sell|My home)/.test(about) ? 'Selling' : /home on|saved homes|^Home:/.test(about) ? 'A specific home' : /^(Buy|New homes)/.test(about) ? 'Buying' : about ? 'Something else' : 'Buying'; if (!ask.open) ask.showModal(); };
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-ask]'); if (b) openAsk(b.dataset.ask); if (e.target.closest('[data-close]') || e.target === ask) ask.close(); });
 $$('[data-contact]').forEach((f) => f.addEventListener('submit', async (e) => {
   e.preventDefault(); if (brand) { $('[data-done]', f).textContent = `This is a preview, so nothing is sent. On the real site this message reaches ${brand.first}.`; return; } const v = Object.fromEntries(new FormData(f)), about = $('[data-about]', f).dataset.about, how = e.submitter?.value ?? 'email', done = $('[data-done]', f);
-  const text = `Hi ${D.first},\n\n${v.msg || `I have a question about ${v.why.toLowerCase()}.`}\n${about ? `\nAbout: ${about}` : ''}\nTopic: ${v.why}\n\n${v.name}\n${v.reach}`;
-  if (D.leads) { try { const r = await fetch(D.leads, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...v, about, page: location.href }) }); if (r.ok) { done.textContent = `Sent. ${D.first} will get back to you.`; f.reset(); return; } } catch { /* fall through to the visitor's own app */ } }
+  const { share, ...lead } = v, looked = share ? $$('[data-share] li', f).map((l) => `- ${l.textContent}`).join('\n') : '';
+  const text = `Hi ${D.first},\n\n${v.msg || `I have a question about ${v.why.toLowerCase()}.`}\n${about ? `\nAbout: ${about}` : ''}\nTopic: ${v.why}\n${looked ? `\nWhat I looked at:\n${looked}\n` : ''}\n${v.name}\n${v.reach}`;
+  if (D.leads) { try { const r = await fetch(D.leads, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...lead, looked, about, page: location.href }) }); if (r.ok) { done.textContent = `Sent. ${D.first} will get back to you.`; f.reset(); return; } } catch { /* fall through to the visitor's own app */ } }
   location.href = how === 'text' ? `sms:+1${D.tel}?&body=${encodeURIComponent(text)}` : `mailto:${D.email}?subject=${encodeURIComponent(about || v.why)}&body=${encodeURIComponent(text)}`;
   done.textContent = `Your ${how === 'text' ? 'messages' : 'email'} app should open with the message written. Send it from there. If nothing opened, write to ${D.email}.`;
 }));
@@ -39,7 +40,7 @@ const B = $('[data-brand]'); if (B) {
 }
 
 // ---- The walkable explorer
-addEventListener('message', (e) => { if (e.origin !== location.origin || e.data?.type !== 'nino:contact') return; const m = e.data.home; openAsk(m ? `${m.index == null ? 'Home: ' : 'The sample home on '}${m.street}${m.price ? `, ${money(m.price)}` : ''}` : ''); });
+addEventListener('message', (e) => { if (e.origin !== location.origin || e.data?.type !== 'nino:contact') return; const m = e.data.home, seen = (Array.isArray(e.data.activity) ? e.data.activity : []).slice(0, 12).map((t) => String(t).slice(0, 200)); openAsk(m ? `${m.index == null ? 'Home: ' : 'The sample home on '}${m.street}${m.price ? `, ${money(m.price)}` : ''}` : '', seen); });
 const world = $('#world'); if (world) { const q = new URLSearchParams(); for (const k of ['home', 'find', 'q']) if (params.has(k)) q.set(k, params.get(k)); world.src = world.dataset.src + (q.size ? `?${q}` : '') + location.hash; addEventListener('hashchange', () => { world.contentWindow.location.hash = location.hash; }); }
 
 // ---- Saved homes stay in this browser
@@ -53,10 +54,11 @@ addEventListener('pageshow', (e) => { if (e.persisted) $$('.pic').forEach((p) =>
 // ---- Home filters. A search in plain words can ask for more than the form holds, and shows those wishes as chips.
 const extra = Object.fromEntries(['min', 'baths', 'sqft', 'near', 'type'].filter((k) => params.get(k)).map((k) => [k, params.get(k)])); let list72; export const homes = () => (list72 ??= fetch(`${root}data/homes.json`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch((e) => { list72 = undefined; throw e; }));
 const F = $('#filters'), cards = F ? $$('#results .home') : [];
+let room = 12, asking = '';
 function filter() {
-  if (!F) return; const hood = $('#f-hood').value, max = +$('#f-max').value || Infinity, beds = +$('#f-beds').value, only = $('#f-saved').checked, sort = $('#f-sort').value, key = sort.replace('-', ''), dir = sort[0] === '-' ? -1 : 1; let n = 0;
-  for (const c of [...cards].sort((a, b) => dir * (a.dataset[key] - b.dataset[key]))) { const d = c.dataset, on = (!hood || d.hood === hood) && (!extra.where || d.town === extra.where) && +d.price >= +(extra.min ?? 0) && +d.baths >= +(extra.baths ?? 0) && +d.sqft >= +(extra.sqft ?? 0) && (extra.near !== 'train' || (+d.train && +d.train < 1207)) && (!extra.type || extra.type === 'House') && +d.price <= max && +d.beds >= beds && (!only || saved.has(d.id)); c.hidden = !on; n += on; $('#results').append(c); }
-  $('#count').textContent = `${n} ${n === 1 ? 'home' : 'homes'}`; $('#none').hidden = n > 0; $('#none').textContent = only && !saved.size ? 'You haven’t saved any homes yet. Use the heart on a home to keep it here.' : 'No homes match. Try a higher price or another neighborhood.'; $('#send-saved').hidden = !saved.size;
+  if (!F) return; const hood = $('#f-hood').value, max = +$('#f-max').value || Infinity, beds = +$('#f-beds').value, only = $('#f-saved').checked, sort = $('#f-sort').value, key = sort.replace('-', ''), dir = sort[0] === '-' ? -1 : 1; let n = 0; const now = [hood, max, beds, only, sort, JSON.stringify(extra)].join(); if (now !== asking) { asking = now; room = 12; }
+  for (const c of [...cards].sort((a, b) => dir * (a.dataset[key] - b.dataset[key]))) { const d = c.dataset, on = (!hood || d.hood === hood) && (!extra.where || d.town === extra.where) && +d.price >= +(extra.min ?? 0) && +d.baths >= +(extra.baths ?? 0) && +d.sqft >= +(extra.sqft ?? 0) && (extra.near !== 'train' || (+d.train && +d.train < 1207)) && (!extra.type || extra.type === 'House') && +d.price <= max && +d.beds >= beds && (!only || saved.has(d.id)); n += on; c.hidden = !on || n > room; $('#results').append(c); }
+  $('#count').textContent = `${n} ${n === 1 ? 'home' : 'homes'}`; $('#none').hidden = n > 0; $('#none').textContent = only && !saved.size ? 'You haven’t saved any homes yet. Use the heart on a home to keep it here.' : 'No homes match. Try a higher price or another neighborhood.'; $('#send-saved').hidden = !saved.size; const m = $('#more'); m.hidden = n <= room; m.textContent = `Show ${Math.min(12, n - room)} more`;
 }
 if (F) { F.addEventListener('input', () => (document.startViewTransition && !still && cards.length < 30 ? document.startViewTransition(filter) : filter())); F.addEventListener('submit', (e) => e.preventDefault()); $('#send-saved').addEventListener('click', () => openAsk(`My saved homes: ${cards.filter((c) => saved.has(c.dataset.id)).map((c) => `${$('.soft', c).textContent} (${$('b', c).textContent})`).join('; ')}`)); }
 if (F) for (const [k, id] of [['where', '#f-hood'], ['max', '#f-max'], ['beds', '#f-beds']]) if (params.has(k)) { const e = $(id), v = params.get(k), o = [...e.options]; const hit = k === 'max' ? o.filter((x) => +x.value && +x.value >= +v)[0] : o.find((x) => x.value === v); if (hit) e.value = hit.value; else if (k === 'where') extra.where = v; }
@@ -64,6 +66,7 @@ const wishes = async () => {
   const box = $('#asked'), keys = Object.keys(extra); box.hidden = !keys.length; if (!keys.length) return; const [{ places }, { parts }] = await Promise.all([homes(), import('./ask.js')]);
   box.replaceChildren(...parts(extra, places).map(([k, words]) => h('button', { type: 'button', 'aria-label': `Remove: ${words}`, onclick: () => { delete extra[k]; void wishes(); filter(); } }, words, h('span', { 'aria-hidden': 'true' }, '×')))); box.hidden = !box.children.length;
 };
+if (F) $('#more').addEventListener('click', () => { const at = room; room += 12; filter(); [...$$('#results .home:not([hidden])')][at]?.querySelector('a').focus({ preventScroll: true }); });
 if (F) wishes().catch(() => {});
 paint(); filter();
 
@@ -111,6 +114,8 @@ export async function report(r) {
 }
 
 // ---- The model loads after the words
-if (stages.length) import('./scenes.js').then((m) => m.start()).catch((e) => console.warn('The 3D model could not start.', e));
+const build = () => import('./scenes.js').then((m) => m.start()).catch((e) => console.warn('The 3D model could not start.', e));
+// Pages with only the evening scene at the bottom fetch it when the visitor gets close
+if (stages.length && stages.every((s) => s.matches('.night'))) { const near = new IntersectionObserver((l) => { if (l.some((e) => e.isIntersecting)) { near.disconnect(); build(); } }, { rootMargin: '1500px 0px' }); stages.forEach((s) => near.observe(s)); } else if (stages.length) build();
 // The voice guide is made in ../site and brings its own button and panel
 if (D.voice) void (async () => { const css = getComputedStyle(document.documentElement), here = new URL(root || './', location.href).href; window.ninoGuide = { base: here, color: css.getPropertyValue('--blue').trim(), accent: css.getPropertyValue('--red').trim(), font: 'Hanken, "Segoe UI", Arial, sans-serif', contact: openAsk, ...(brand ? await guideData(new URL('..', new URL(D.voice, here))).catch(() => ({})) : {}) }; const s = document.createElement('script'); s.type = 'module'; s.src = new URL(D.voice, here).href; s.onerror = () => s.remove(); document.head.append(s); })();
