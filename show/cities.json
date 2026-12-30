@@ -78,5 +78,21 @@
   "taken": "July 2024",
   "who": "Hopen111",
   "source": "https://api.panoramax.xyz/#focus=pic&pic=8878adb5-9760-43af-a454-a5085f740d55"
+ },
+ {
+  "id": "cedar-falls-iowa",
+  "town": "Cedar Falls",
+  "state": "Iowa",
+  "lon": -92.452113,
+  "lat": 42.535917,
+  "at": [
+   -92.452090973,
+   42.536347773
+  ],
+  "levels": 9,
+  "photos": 46,
+  "taken": "October 2024",
+  "who": "Hopen111",
+  "source": "https://api.panoramax.xyz/#focus=pic&pic=5f0f4f8b-b530-4b56-b34a-09b0a04e0b97"
  }
 ]
