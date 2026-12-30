@@ -1,0 +1,7 @@
+{
+  "name": "nino-guide-ai",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs", "vectors": "node vectors.mjs" },
+  "dependencies": { "@huggingface/transformers": "4.4.0", "esbuild": "^0.25.0", "onnxruntime-web": "1.31.1" }
+}

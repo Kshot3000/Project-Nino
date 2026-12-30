@@ -1,0 +1,12 @@
+// Optional AI for the voice guide: fetches two small open models (Apache-2.0) and bundles the worker that runs them in the browser.
+// "npm ci --ignore-scripts && npm run build" in this folder fills out/. Without it, the guide works as before and doesn't offer them.
+import { createHash } from 'node:crypto'; import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'; import { dirname, join } from 'node:path'; import { fileURLToPath } from 'node:url'; import { build } from 'esbuild';
+const here = dirname(fileURLToPath(import.meta.url)), out = join(here, 'out'), REV = { 'Xenova/all-MiniLM-L6-v2': '751bff37182d3f1213fa05d7196b954e230abad9', 'onnx-community/whisper-tiny.en': '794207fec2761281fe63a23a94b7e9f53a4efbc1' }, sha = (b) => createHash('sha256').update(b).digest('hex');
+for (const line of readFileSync(join(here, 'models.sha256'), 'utf8').trim().split('\n')) {
+  const [want, file] = line.split(/\s+/), [org, name, ...rest] = file.split('/'), to = join(out, 'models', file); if (existsSync(to) && sha(readFileSync(to)) === want) continue; let last = '';
+  for (let i = 0; i < 6; i++) { const r = await fetch(`https://huggingface.co/${org}/${name}/resolve/${REV[`${org}/${name}`]}/${rest.join('/')}`).catch((e) => ({ ok: false, status: e.message })); if (r.ok) { const b = Buffer.from(await r.arrayBuffer()); if (sha(b) !== want) throw new Error(`${file} isn't the file we tested`); mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, b); last = 'ok'; break; } last = r.status; await new Promise((d) => setTimeout(d, 8000 * (i + 1))); }
+  if (last !== 'ok') throw new Error(`${file}: ${last}`); console.log('got', file);
+}
+const ort = join(here, 'node_modules/onnxruntime-web/dist'); for (const f of ['ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']) copyFileSync(join(ort, f), join(out, f));
+await build({ entryPoints: [join(here, 'worker.js')], outfile: join(out, 'worker.js'), bundle: true, minify: true, format: 'esm', target: 'es2022', alias: { 'onnxruntime-web/webgpu': join(ort, 'ort.wasm.min.mjs') }, external: ['fs', 'path', 'url', 'node:*'], legalComments: 'none' });
+writeFileSync(join(out, 'NOTICE.txt'), 'transformers.js, all-MiniLM-L6-v2 and Whisper tiny.en ONNX files: Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0\nWhisper: MIT License, (c) OpenAI. ONNX Runtime Web: MIT License, (c) Microsoft.\n');
