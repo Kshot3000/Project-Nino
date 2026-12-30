@@ -113,7 +113,7 @@ const DO = {
   answer: async (d, c) => passage(d, (await answers())[c.n], c.text),
   unknown: async (d, c) => {
     const x = best(await answers().catch(() => []), c.text); if (x) return passage(d, x, c.text);
-    return { say: `I don’t have an answer for that. ${d.agent.first} would, and I can open a message with your question in it.`, acts: [person(d, c.text ? `Question: ${c.text}` : ''), ...(d.ai && c.text && !on.meaning && globalThis.Worker && globalThis.WebAssembly ? [['Understand me better (40 MB)', () => turnOn('meaning', c.text)]] : [])], tips: !mem.met };
+    return { say: `I don’t have an answer for that. ${d.agent.first} would, and I can open a message with your question in it.`, acts: [person(d, c.text ? `Question: ${c.text}` : ''), ...(d.ai && c.text && !on.meaning && globalThis.Worker && globalThis.WebAssembly ? [['Understand me better (28 MB)', () => turnOn('meaning', c.text)]] : [])], tips: !mem.met };
   },
 };
 const passage = (d, x, text) => ({ say: x[1], title: x[0], acts: [[/articles/.test(x[2]) ? 'Read the article' : 'Read more', new URL(x[2], new URL(S.base, location.href)).href], person(d, `Question: ${text}`)] });
@@ -225,9 +225,9 @@ const status = (t) => { live.textContent = t; };
 function notice() {
   const offer = (label) => (cfg.ai && CAN ? h('button', { type: 'button', onclick: () => void turnOn('listen') }, label) : null);
   if (on.listen) note.replaceChildren('Your voice is turned into text on this device. ', Rec ? h('button', { type: 'button', onclick: () => { on.listen = false; want.set('listen', false); notice(); } }, 'Use the browser’s own instead') : '');
-  else if (!Rec) note.replaceChildren('This browser can’t listen by itself. ', offer('Add listening on this device (55 MB)') ?? 'Type your question, or use Chrome, Edge or Safari.');
+  else if (!Rec) note.replaceChildren('This browser can’t listen by itself. ', offer('Add listening on this device (46 MB)') ?? 'Type your question, or use Chrome, Edge or Safari.');
   else if (local) note.replaceChildren('Your voice is turned into text on this device.');
-  else note.replaceChildren('Your browser may send what you say to its maker, such as Google or Apple, to turn it into text. This site doesn’t receive or keep it. ', offer('Keep it on this device (55 MB)') ?? '');
+  else note.replaceChildren('Your browser may send what you say to its maker, such as Google or Apple, to turn it into text. This site doesn’t receive or keep it. ', offer('Keep it on this device (46 MB)') ?? '');
 }
 function paint() {
   const on = !!rec, talk = !on && speaking > 0 && synth?.speaking, sound = mem.sound ?? !!Rec; if (mic) { mic.toggleAttribute('data-on', on); mic.setAttribute('aria-label', on ? 'Stop listening' : 'Talk'); mic.replaceChildren(icon(on ? STOPPED : MIC)); mic.hidden = !!box.value || (!Rec && !on.listen); } send.hidden = !!mic && !mic.hidden; void talk;
