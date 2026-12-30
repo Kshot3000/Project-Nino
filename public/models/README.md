@@ -94,7 +94,7 @@ Furnished example rooms with the light baked into the textures. They are illustr
 
 ## home/
 
-One connected example home, made for walking through. It is an illustration, not a picture of any listed home. Rooms: `entry`, `living_kitchen`, `dining` on the ground floor, `upstairs_hall`, `bedroom`, `bathroom` upstairs. Load every file at 0, 0, 0: they share one origin (floor of the entry hall) and join up with no gaps. The upper floor is at y 3.04. The upstairs files follow after the ground floor; until `upstairs_hall` is here the garden shows at the top of the stairs.
+One connected example home, made for walking through. It is an illustration, not a picture of any listed home. Rooms: `entry`, `living_kitchen`, `dining` on the ground floor, `upstairs_hall`, `bedroom`, `bathroom` upstairs. Load every file at 0, 0, 0: they share one origin (floor of the entry hall) and join up with no gaps. The upper floor is at y 3.04.
 
 - `<room>.glb` has one 4096 px and one 2048 px texture, `<room>_m.glb` one 2048 px and one 1024 px. Same meshes.
 - Materials are unlit with the tone mapping in the picture: set `material.toneMapped = false`, add no lights.
