@@ -91,3 +91,35 @@ Furnished example rooms with the light baked into the textures. They are illustr
 - The empty node `view` sits at the best starting point at eye height and looks along its -Z, so a camera can copy its world position and rotation.
 - Nodes: `<room>_a` and `<room>_b` (the room), `outside` (the garden picture behind the windows).
 - Three draw calls. Triangles: `living_kitchen` 80,000, `dining` 45,000, `bedroom` 40,000, `bathroom` 16,000.
+
+## home/
+
+One connected example home, made for walking through. It is an illustration, not a picture of any listed home. Rooms: `entry`, `living_kitchen`, `dining` on the ground floor, `upstairs_hall`, `bedroom`, `bathroom` upstairs. Load every file at 0, 0, 0: they share one origin (floor of the entry hall) and join up with no gaps. The upper floor is at y 3.04. The upstairs files follow after the ground floor; until `upstairs_hall` is here the garden shows at the top of the stairs.
+
+- `<room>.glb` has one 4096 px and one 2048 px texture, `<room>_m.glb` one 2048 px and one 1024 px. Same meshes.
+- Materials are unlit with the tone mapping in the picture: set `material.toneMapped = false`, add no lights.
+- `outside.glb` is the garden picture around the house. Load it once.
+- `entry` has a node `door` with its origin on the hinge at x -0.478, z 3.545. `door.rotation.y = 1.3` opens it inwards.
+- Each file has a `view` node at a good starting point, like the files in rooms/.
+- The house has no outside walls of its own. Seen from the garden the backs of the rooms show, so put the camera inside before you show it.
+- Set the camera near plane to about 0.1.
+- You see from room to room through the doorways, and from the entry up the stairs. Keep the `_m` files of the neighbours loaded together with the full file of the current room, or the garden shows through the openings.
+
+Doorways (glTF metres, middle of the opening):
+
+| from | to | x | z | width |
+| --- | --- | --- | --- | --- |
+| outside | entry (front door) | 0 | 3.5 | 0.96 |
+| entry | living_kitchen | -2.07 | 1.90 | 1.30 |
+| entry | dining | 2.07 | 2.68 | 1.25 |
+| upstairs_hall | bedroom | -2.07 | 2.50 | 0.95 |
+| upstairs_hall | bathroom | 2.07 | 1.75 | 0.85 |
+
+`walk.json` says where a visitor can walk, in the same metres. Rectangles are `[x0, z0, x1, z1]`.
+
+- `rooms.<name>`: `y` floor height, `floor` rectangles before furniture, `view` as `[x, z, yaw, pitch]` in radians (yaw 0 looks to -Z, positive turns left).
+- `doors`: `a`, `b` and the `rect` that bridges the wall between them.
+- `stairs`: `rect`, and `from` / `to` as `[x, z, y]`; the height runs evenly between them. Upstairs the rectangle overlaps walkable floor near its lower end, so take the surface nearest to the visitor's current height.
+- `blocks`: furniture and railings, with their `room`.
+
+Rebuild: `... tools/models/build_home.py -- bake entry 1024`, then `blender -b out/home/entry.blend --python tools/models/finish_room.py -- entry`.

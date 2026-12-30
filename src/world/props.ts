@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Materials } from './materials';
 import { modelBytes } from './models';
@@ -10,7 +11,7 @@ export type Models = Map<string, { geo: THREE.BufferGeometry; mat: THREE.Materia
 
 const CARS = ['sedan', 'suv', 'minivan', 'pickup'], PARTS = ['door_simple', 'door_glazed', 'door_sidelight', 'door_grand', 'garage_single', 'garage_double'];
 /** Yard and street pieces, in the order tools/yards.py numbers them. */
-export const YARD = ['fence_privacy', 'fence_picket', 'hedge', 'fence_gate', 'patio_set', 'basketball_hoop', 'trash_bin', 'kids_bike', 'hydrant', 'utility_pole', 'fence_post'];
+export const YARD = ['fence_privacy', 'fence_picket', 'hedge', 'fence_gate', 'patio_set', 'basketball_hoop', 'trash_bin', 'kids_bike', 'hydrant', 'utility_pole', 'fence_post', 'air_conditioner'];
 /** Materials that take the colour of each car, door or fence. */
 const TINTED = new Set(['paint', 'door', 'garage', 'wood']);
 
@@ -30,7 +31,7 @@ export function unpacked(o: THREE.Mesh): THREE.BufferGeometry {
 /** A model that doesn't load is left out, and the simple shape stays. */
 export async function loadProps(mats: Materials): Promise<Models> {
   const loader = newLoader(), out: Models = new Map();
-  await Promise.all([...CARS.map((f) => ['cars', f] as const), ...PARTS.map((f) => ['parts', f] as const), ...YARD.map((f) => ['street', f] as const)].map(async ([dir, file]) => {
+  await Promise.all([...CARS.map((f) => ['cars', f] as const), ...PARTS.map((f) => ['parts', f] as const), ...YARD.filter((f) => f !== 'air_conditioner').map((f) => ['street', f] as const)].map(async ([dir, file]) => {
     try {
       const { scene } = await loader.parseAsync(await modelBytes(`${dir}/${file}`), ''); scene.updateMatrixWorld(true); const list: { geo: THREE.BufferGeometry; mat: THREE.Material; tinted: boolean }[] = [];
       scene.traverse((o) => {
@@ -41,7 +42,16 @@ export async function loadProps(mats: Materials): Promise<Models> {
       out.set(file, list);
     } catch (e) { console.warn(`Using a simple shape for ${file}`, e); }
   }));
+  out.set('air_conditioner', airConditioner(mats));
   return out;
+}
+/** A central air unit on its pad: a slatted box with a fan guard, simple enough to build here. */
+function airConditioner(mats: Materials): { geo: THREE.BufferGeometry; mat: THREE.Material; tinted: boolean }[] {
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), made = (list: THREE.BufferGeometry[], color: string) => ({ geo: mergeGeometries(list)!, mat: mats.dress(new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0.2 })), tinted: false }), slats: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 11; i++) for (const s of [-1, 1]) slats.push(box(0.74, 0.02, 0.02, 0, 0.16 + i * 0.055, s * 0.375), box(0.02, 0.02, 0.74, s * 0.375, 0.16 + i * 0.055, 0));
+  for (const a of [-1, 1]) for (const b of [-1, 1]) slats.push(box(0.05, 0.72, 0.05, a * 0.365, 0.44, b * 0.365));
+  for (const r of [0.1, 0.19, 0.28]) slats.push(new THREE.TorusGeometry(r, 0.008, 4, 20).rotateX(Math.PI / 2).translate(0, 0.82, 0));
+  return [made([...slats, box(0.78, 0.04, 0.78, 0, 0.79, 0)], '#b9bcb4'), made([box(0.68, 0.66, 0.68, 0, 0.44, 0), new THREE.CylinderGeometry(0.3, 0.3, 0.02, 20).translate(0, 0.812, 0)], '#33383a'), made([box(0.95, 0.09, 0.95, 0, 0.045, 0)], '#a9a59b')];
 }
 
 /** Draws the nearby props of a neighborhood, refilled as the camera moves. */

@@ -142,7 +142,7 @@ export class Trees {
         c.set(t.flower && this.season === 'summer' ? FLOWER[t.flower - 1]! : tints[t.tint]!).multiplyScalar(i === 3 ? 1.5 : 1.75);
         m.copy(t.m); if (tier.scale !== 1) m.scale(v.setScalar(tier.scale)); tier.leaf.setMatrixAt(at, m); tier.leaf.setColorAt(at, c); tier.wood?.setMatrixAt(at, m);
       }
-      tiers.forEach((t, l) => { if (l === 2) { t.leaf.castShadow = !eye; if (t.wood) t.wood.castShadow = !eye; } t.leaf.count = n[l]!; t.leaf.visible = !bare && n[l]! > 0; t.leaf.instanceMatrix.needsUpdate = true; if (t.leaf.instanceColor) t.leaf.instanceColor.needsUpdate = true; if (t.wood) { t.wood.count = n[l]!; t.wood.visible = n[l]! > 0; t.wood.instanceMatrix.needsUpdate = true; } });
+      tiers.forEach((t, l) => { if (l === 2) { t.leaf.castShadow = !eye; if (t.wood) t.wood.castShadow = !eye; } t.leaf.count = n[l]!; t.leaf.visible = !bare && n[l]! > 0; t.leaf.instanceMatrix.needsUpdate = true; if (t.leaf.instanceColor) t.leaf.instanceColor.needsUpdate = true; if (t.wood) { t.wood.count = n[l]!; t.wood.visible = n[l]! > 0 && !(l === 2 && this.q.mobile && !bare); t.wood.instanceMatrix.needsUpdate = true; } });
     });
   }
 }

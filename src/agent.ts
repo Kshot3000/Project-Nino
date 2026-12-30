@@ -13,6 +13,8 @@ export interface Agent {
 export interface Lead { home: string; name: string; contact: string; want: string; message: string; activity: string[] }
 
 /** Shown inside a realtor's own site. That site has the header and contact form, so this page leaves them out. */
+/** Is the page around this one the same website? Only that page is told what a visitor looked at. */
+export const sameSite = (() => { try { return window.parent !== window && window.parent.location.origin === location.origin; } catch { return false; } })();
 export const embedded = (() => { if (new URLSearchParams(location.search).has('embed')) return true; try { return window.parent !== window && window.parent.location.origin === location.origin; } catch { return false; } })();
 
 const KEY = 'living-neighborhood-agent';

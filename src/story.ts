@@ -1,5 +1,5 @@
 import type { Building, Listing } from './types';
-import { distance, pick, rng } from './util';
+import { distance, pick, rng, twoStory } from './util';
 
 /** Invented details for a sample listing. The same home always gets the same story. */
 export interface Story { headline: string; text: string; features: string[]; openHouse: string }
@@ -11,7 +11,7 @@ const EXTRA = ['Hardwood floors', 'Finished basement', 'Main-floor laundry', 'Ne
 const DAYS = ['Saturday, 11 am to 1 pm', 'Sunday, 12 to 2 pm', 'Sunday, 1 to 3 pm', 'Saturday, 1 to 3 pm'];
 
 export function story(l: Listing, b: Building): Story {
-  const r = rng(l.b * 97 + l.price), floors = b.h > 5.7 ? 'Two-story' : 'One-story', near = [...l.near].sort((x, y) => x[2] - y[2])[0];
+  const r = rng(l.b * 97 + l.price), floors = twoStory(b) ? 'Two-story' : 'One-story', near = [...l.near].sort((x, y) => x[2] - y[2])[0];
   const pool = [...EXTRA], extras = Array.from({ length: 4 }, () => pool.splice(Math.floor(r() * pool.length), 1)[0]!);
   return {
     headline: `${floors} home with ${l.beds} bedrooms${b.g ? ' and an attached garage' : ''}`,
