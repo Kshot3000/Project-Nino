@@ -6,7 +6,7 @@ import { read } from './ask.js';
 
 const HERE = new URL('../', import.meta.url).href;
 const DEFAULTS = {
-  base: HERE, data: `${HERE}data/guide.json`, records: `${HERE}data/records.json`, answers: `${HERE}data/guide-answers.json`, value: new URL('value.js', import.meta.url).href,
+  base: HERE, data: `${HERE}data/guide.json`, records: `${HERE}data/records.json`, answers: `${HERE}data/guide-answers.json`, meaning: `${HERE}data/guide-meaning.json`, ai: new URL('ai/worker.js', import.meta.url).href, value: new URL('value.js', import.meta.url).href,
   frame: '#world', // the 3D explorer's frame, when the page has one
   color: '', accent: '', font: '', // default to the page's --sign and --sale colors and its own font
   // Addresses, from base. {id}: the home, {n}: its number, {hood}: its neighborhood, {q}: words, {where}: neighborhood or town
@@ -18,7 +18,7 @@ const link = (page, v = {}) => new URL(S.pages[page].replace(/\{(\w+)\}/g, (m, k
 const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) k.startsWith('on') ? e.addEventListener(k.slice(2), v) : v != null && v !== false && e.setAttribute(k, v === true ? '' : v); e.append(...kids.flat().filter((x) => x != null)); return e; };
 const money = (n) => '$' + Math.round(n).toLocaleString('en-US'), month = (s) => new Date(+s.slice(0, 4), +s.slice(5) - 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }), many = (n, one, more = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : more}`;
 const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`), far = (m) => (m < 320 ? `${Math.max(50, Math.round((m * 3.281) / 50) * 50)} feet` : `${(m / 1609.34).toFixed(1).replace('.0', '')} ${Math.abs(m / 1609.34 - 1) < 0.05 ? 'mile' : 'miles'}`);
-const TRAIN = 1207;
+const TRAIN = 1207, FILTERS = ['where', 'min', 'max', 'beds', 'baths', 'sqft', 'near', 'sort'];
 
 // ---- What the guide remembers between pages, only in this tab
 const KEY = 'nino-guide'; let mem = { open: false, log: [], list: [], at: 0, search: null, home: null, last: '', sound: null, met: false, then: null }; try { mem = { ...mem, ...JSON.parse(sessionStorage.getItem(KEY) ?? '{}') }; } catch { /* storage can be off */ }
@@ -55,7 +55,7 @@ async function address(text) {
 
 const DO = {
   search: async (d, c) => {
-    let f = Object.fromEntries(['where', 'min', 'max', 'beds', 'baths', 'sqft', 'near', 'sort'].filter((k) => c[k]).map((k) => [k, c[k]])); const old = mem.search;
+    let f = Object.fromEntries(FILTERS.filter((k) => c[k]).map((k) => [k, c[k]])); const old = mem.search;
     if (c.more && old) { f = { ...old, ...f }; const x = d.home[mem.list[mem.at]]; if (c.shift === 'cheaper') f.max = Math.round(((x?.price ?? old.max ?? 5e5) - 1) / 1000) * 1000; if (c.shift === 'beds') f.beds = (old.beds ?? x?.beds ?? 2) + 1; if (c.shift === 'bigger') f.sqft = (x?.sqft ?? 1500) + 1; if (c.shift === 'smaller') f.sort = 'sqft'; }
     const found = matches(d, f), typed = c.type && c.type !== 'House' ? `The sample homes here are all houses, so I can’t show ${c.type.toLowerCase()}s. ` : ''; mem.search = f;
     if (!found.length) {
@@ -110,11 +110,13 @@ const DO = {
   hello: () => ({ say: 'Hello. What kind of home are you looking for?', tips: true }), thanks: () => ({ say: 'You’re welcome.' }),
   fairhousing: (d) => ({ say: 'I can’t describe who lives in an area or call one safe. Fair housing rules apply to me too. Local police departments publish crime figures you can check yourself. I can tell you about prices, homes, parks and trains.' }),
   schools: (d, c) => { const x = current(d), town = d.town[c.where] ?? d.town[d.hood[c.where]?.town ?? x?.town], s = x && !c.where && nearest(x, 'School'); return { say: `I don’t rate schools. ${s ? `The closest one on the map is ${s[1]}, about ${far(s[2])} away. ` : ''}${town?.schools ?? 'Most of Palatine is in high school District 211, and the other three towns here are in District 214.'} Confirm any address with the district.` }; },
+  answer: async (d, c) => passage(d, (await answers())[c.n], c.text),
   unknown: async (d, c) => {
-    const x = best(await answers().catch(() => []), c.text); if (x) return { say: x[1], title: x[0], acts: [[/articles/.test(x[2]) ? 'Read the article' : 'Read more', new URL(x[2], new URL(S.base, location.href)).href], person(d, `Question: ${c.text}`)] };
-    return { say: `I don’t have an answer for that. ${d.agent.first} would, and I can open a message with your question in it.`, acts: [person(d, c.text ? `Question: ${c.text}` : '')], tips: !mem.met };
+    const x = best(await answers().catch(() => []), c.text); if (x) return passage(d, x, c.text);
+    return { say: `I don’t have an answer for that. ${d.agent.first} would, and I can open a message with your question in it.`, acts: [person(d, c.text ? `Question: ${c.text}` : ''), ...(d.ai && c.text && !on.meaning && globalThis.Worker && globalThis.WebAssembly ? [['Understand me better (40 MB)', () => turnOn('meaning', c.text)]] : [])], tips: !mem.met };
   },
 };
+const passage = (d, x, text) => ({ say: x[1], title: x[0], acts: [[/articles/.test(x[2]) ? 'Read the article' : 'Read more', new URL(x[2], new URL(S.base, location.href)).href], person(d, `Question: ${text}`)] });
 const STOP = new Set('the and for are you can what how does this that with about from have has why when where which who will would should could there their they tell know want need mean means much many any out get not but was were his her its our your one please home homes house houses'.split(' ')), stem = (x) => x.replace(/ies$/, 'y').replace(/(tion|ing|ed|es|s|e)$/, '');
 /** The site's own answer that covers most of the question, counting unusual words for more. Null when none covers enough. */
 function best(all, text) {
@@ -139,6 +141,25 @@ async function enter(d, cmd) {
   const x = current(d) ?? d.home[mem.list[0]] ?? d.homes[0]; mem.home = { id: x.id }; return { say: `Opening the sample home on ${x.street}. ${cmd.room ? `Then we’ll go to ${what}.` : 'Then tap Look inside.'}`, go: link('inside', { n: x.i, hood: x.hood }), then: cmd };
 }
 
+// ---- Two optional AI models that run in the visitor's own browser, each fetched only when they ask for it
+const want = { get: (k) => { try { return localStorage.getItem(`nino-guide-${k}`) === '1'; } catch { return false; } }, set: (k, v) => { try { v ? localStorage.setItem(`nino-guide-${k}`, '1') : localStorage.removeItem(`nino-guide-${k}`); } catch { /* for this visit only */ } } }, on = { meaning: false, listen: false };
+let worker, jobs = 0; const doing = new Map();
+const ai = (job, input, progress) => new Promise((done, fail) => {
+  if (!worker) { // a worker file must come from the page's own site, so another site's page gets it through a small wrapper
+    worker = new URL(S.ai).origin === location.origin ? new Worker(S.ai, { type: 'module' }) : new Worker(URL.createObjectURL(new Blob([`import ${JSON.stringify(S.ai)}`], { type: 'text/javascript' })), { type: 'module' });
+    worker.onmessage = ({ data: m }) => { if (m.of) { doing.forEach((d) => d.job === m.job && d.progress?.(m.done, m.of)); return; } const d = doing.get(m.id); doing.delete(m.id); m.error ? d?.fail(new Error(m.error)) : d?.done(m.result); }; worker.onerror = (e) => { doing.forEach((d) => d.fail(new Error(e.message ?? 'worker'))); doing.clear(); worker = null; };
+  }
+  const id = ++jobs; doing.set(id, { job, done, fail, progress }); worker.postMessage({ id, job, input });
+});
+const vectors = once(async () => { const m = await json(S.meaning), b = atob(m.vectors), v = new Int8Array(b.length); for (let i = 0; i < b.length; i++) v[i] = b.charCodeAt(i); return { commands: m.commands, v, n: v.length / m.commands.length }; });
+/** The command whose example is closest in meaning, or null when nothing is close. */
+async function meaning(text) { const [m, q] = await Promise.all([vectors(), ai('meaning', text)]); let top = 0.33, pick = null; for (let i = 0; i < m.commands.length; i++) { let d = 0; for (let j = 0; j < m.n; j++) d += m.v[i * m.n + j] * q[j]; d /= 256; if (d > top) { top = d; pick = m.commands[i]; } } return pick && { cmd: pick, sure: top > 0.5 }; }
+async function turnOn(job, again) {
+  const p = h('p', { class: 'it' }, 'Getting ready'); log.append(p); log.scrollTop = log.scrollHeight;
+  try { await Promise.all([ai(job, null, (a, b) => { p.textContent = `Downloading, ${Math.round((a / b) * 100)}%`; }), job === 'meaning' ? vectors() : null]); on[job] = true; want.set(job, true); p.textContent = job === 'meaning' ? 'Ready. You can put things your own way now.' : 'Ready. Your voice stays on this device now.'; notice(); paint(); if (again) void ask(again); } catch (e) { console.error(e); p.textContent = 'That didn’t download. The guide still works without it.'; }
+}
+const wake = once(async () => { const d = await load(); if (!d.ai) return; for (const job of ['meaning', 'listen']) if (want.get(job)) ai(job).then(() => { on[job] = true; notice(); paint(); }).catch(() => {}); });
+
 // ---- Speaking. Long answers go out sentence by sentence, because some browsers stop after 15 seconds
 const synth = window.speechSynthesis; let speaking = 0;
 const voice = () => { const all = (synth?.getVoices() ?? []).filter((v) => /^en[-_]US/i.test(v.lang)), good = [/Natural/i, /Premium|Enhanced/i, /Google US/i, /Ava|Samantha|Allison|Zoe/i]; for (const g of good) { const v = all.find((x) => g.test(x.name)); if (v) return v; } return all.find((v) => v.default) ?? all[0]; };
@@ -152,7 +173,20 @@ const speak = (text) => new Promise((done) => {
 const Rec = window.SpeechRecognition ?? window.webkitSpeechRecognition; let rec = null, local = false, heard = '';
 // Asked only in Chrome itself and only once the guide is open: other Chromium builds can crash the page on this question
 const askLocal = once(async () => { if (!Rec?.available || !navigator.userAgentData?.brands.some((b) => b.brand === 'Google Chrome')) return; local = (await Rec.available({ langs: ['en-US'], processLocally: true })) === 'available'; if (local) notice(); });
+/** Records until the visitor stops talking, then turns it into text with the model on this device. */
+async function listenHere() {
+  if (rec) { rec.stop(); return; } hush(); if (synth) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); }
+  let mic; rec = { stop() {}, abort() {} }; paint(); try { mic = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: true, echoCancellation: true } }); } catch { rec = null; paint(); status('The microphone is off for this site. Turn it on in your browser’s settings, or type your question.'); return; }
+  const tape = new MediaRecorder(mic), bits = [], cx = new AudioContext(), ear = cx.createAnalyser(), buf = new Float32Array(1024), began = Date.now(); let spoke = 0, quiet = Date.now(), drop = false, floor = 0.01; ear.fftSize = 1024; cx.createMediaStreamSource(mic).connect(ear); void cx.resume();
+  const end = () => { if (tape.state !== 'inactive') tape.stop(); }, tick = setInterval(() => { ear.getFloatTimeDomainData(buf); const v = Math.sqrt(buf.reduce((n, x) => n + x * x, 0) / buf.length), t = Date.now(); if (t - began < 300) floor = Math.max(0.006, Math.min(0.03, v * 1.6)); else if (v > floor * 1.8) { spoke ||= t; quiet = t; } if ((spoke && t - quiet > 1100) || t - began > 12000 || (!spoke && t - began > 6000)) end(); }, 60);
+  rec = { stop: end, abort: () => { drop = true; end(); } }; status('Listening'); paint(); tape.ondataavailable = (e) => bits.push(e.data);
+  tape.onstop = async () => {
+    clearInterval(tick); mic.getTracks().forEach((t) => t.stop()); rec = null; paint(); if (drop) { void cx.close(); status(''); return; } if (!spoke && Date.now() - began > 5900) { void cx.close(); status('I didn’t hear anything. Tap the microphone and try again.'); return; } status('One moment');
+    try { const a = await cx.decodeAudioData(await new Blob(bits, { type: tape.mimeType }).arrayBuffer()), off = new OfflineAudioContext(1, Math.ceil(a.duration * 16000), 16000), src = off.createBufferSource(); src.buffer = a; src.connect(off.destination); src.start(); const text = (await ai('listen', (await off.startRendering()).getChannelData(0))).replace(/\[[^\]]*\]|\([^)]*\)/g, '').trim(); if (text) void ask(text, text, true); else status('I didn’t catch that. Tap the microphone and try again.'); } catch (e) { console.error(e); status('That didn’t work. You can type your question.'); } finally { void cx.close(); }
+  }; tape.start();
+}
 function listen() {
+  if (on.listen) { void listenHere(); return; } if (!Rec) { void turnOn('listen'); return; }
   if (rec) { rec.stop(); return; } hush(); if (synth) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); /* phones only let a page speak after it has spoken during a tap */ }
   heard = ''; let failed = ''; const r = new Rec(); rec = r; r.lang = 'en-US'; r.interimResults = true; r.maxAlternatives = 1; r.continuous = false; if (local) r.processLocally = true;
   r.onresult = (e) => { heard = [...e.results].map((x) => x[0].transcript).join(' ').replace(/\s+/g, ' ').trim(); live.textContent = heard; };
@@ -172,23 +206,30 @@ header{display:flex;align-items:center;gap:4px;padding:10px 10px 8px 18px;backgr
 .log{flex:1 1 auto;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:12px;overscroll-behavior:contain}.log>*{flex:none}.log p{margin:0}.me{align-self:flex-end;max-width:85%;padding:9px 15px 6px;border-radius:18px 18px 4px 18px;background:#e4ece4;font-weight:600}.it{max-width:100%}.it b{display:block}
 .row{display:flex;flex-wrap:wrap;gap:8px}.row button,.row a{display:inline-flex;align-items:center;min-height:44px;padding:5px 15px 2px;border:0;border-radius:10px;background:#e4ece4;color:#14221c;font-size:16px;font-weight:700;line-height:1.2;text-align:left;text-decoration:none}.row button:hover,.row a:hover{background:#d3ded3}
 .homes{display:flex;gap:10px;overflow-x:auto;margin:0 -18px;padding:2px 18px 6px;scroll-snap-type:x proximity;scroll-padding:18px}.homes a{flex:0 0 208px;scroll-snap-align:start;color:inherit;text-decoration:none;font-size:15px;line-height:1.35}.homes a:only-child{flex-basis:100%}.homes img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:12px;background:#dbe8d6;margin-bottom:7px}.homes b{display:block;font-size:19px}
-.foot{padding:12px 14px 12px;border-top:1px solid #d5ddd5;display:grid;gap:8px}.live{margin:0;min-height:24px;font-size:18px;font-weight:700;color:var(--c)}.live:empty{display:none}.note{margin:0;font-size:14px;line-height:1.35;color:#51605a}form{display:flex;gap:8px;align-items:center}input{flex:1;height:52px;border:1px solid #8b9a90;border-radius:26px;padding:4px 18px 0;font-size:17px;background:#fff;color:inherit}.mic,.send{display:grid;place-items:center;width:56px;height:56px;border:0;border-radius:50%;color:#fff;background:var(--a);flex:none;position:relative}.send{background:var(--c)}
+.foot{padding:12px 14px 12px;border-top:1px solid #d5ddd5;display:grid;gap:8px}.live{margin:0;min-height:24px;font-size:18px;font-weight:700;color:var(--c)}.live:empty{display:none}.note{margin:0;font-size:14px;line-height:1.35;color:#51605a}.note button{border:0;padding:3px 0;background:none;color:var(--c);font:inherit;font-weight:700;text-decoration:underline}form{display:flex;gap:8px;align-items:center}input{flex:1;height:52px;border:1px solid #8b9a90;border-radius:26px;padding:4px 18px 0;font-size:17px;background:#fff;color:inherit}.mic,.send{display:grid;place-items:center;width:56px;height:56px;border:0;border-radius:50%;color:#fff;background:var(--a);flex:none;position:relative}.send{background:var(--c)}
 .mic[data-on]::before{content:"";position:absolute;inset:0;border-radius:50%;background:var(--a);z-index:-1;animation:ring 1.3s ease-out infinite}.foot{position:relative;z-index:0}@keyframes ring{to{transform:scale(1.75);opacity:0}}@media(prefers-reduced-motion:reduce){.mic[data-on]::before{animation:none;transform:scale(1.18);opacity:.4}}.dots::after{content:"";animation:d 1.2s steps(4) infinite}@keyframes d{25%{content:"."}50%{content:".."}75%{content:"..."}}
 @media(max-width:600px){.start{height:54px;padding:2px 20px 0 14px}.start span{display:none}:host{right:12px;bottom:calc(12px + var(--guide-lift,0px) + env(safe-area-inset-bottom))}:host([data-open]){left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom))}.panel{width:auto;max-height:min(66dvh,620px)}:host([data-scene]) .panel{max-height:38dvh}:host([data-scene]) .note{display:none}}
 @media print{:host{display:none}}`;
 const icon = (d) => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`; return t.content.firstChild; };
 const MIC = '<rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5"/>', SOUND = '<path d="M4 9.5v5h3.5L12 19V5L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/>', MUTE = '<path d="M4 9.5v5h3.5L12 19V5L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5"/>', CLOSE = '<path d="M6 6l12 12M18 6L6 18"/>', SEND = '<path d="M5 12h13M12.5 6l6 6-6 6"/>', STOPPED = '<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/>';
 const host = h('nino-guide'), shadow = host.attachShadow({ mode: 'open' }), log = h('div', { class: 'log', role: 'log', 'aria-live': 'polite' }), live = h('p', { class: 'live', role: 'status' }), note = h('p', { class: 'note' }), box = h('input', { type: 'text', 'aria-label': 'Your question', placeholder: Rec ? 'Or type here' : 'Type your question', autocomplete: 'off', enterkeyhint: 'send', maxlength: 200 });
-const mic = Rec ? h('button', { type: 'button', class: 'mic', onclick: listen }) : null, send = h('button', { class: 'send', 'aria-label': 'Send' }, icon(SEND)), soundB = h('button', { type: 'button', onclick: () => { mem.sound = !(mem.sound ?? !!Rec); if (!mem.sound) hush(); keep(); paint(); } }), title = h('b', {}, 'Voice guide', h('small', {}, 'Automated, not a person'));
+const CAN = !!(globalThis.MediaRecorder && navigator.mediaDevices && globalThis.Worker && globalThis.WebAssembly), mic = Rec || CAN ? h('button', { type: 'button', class: 'mic', onclick: listen }) : null, send = h('button', { class: 'send', 'aria-label': 'Send' }, icon(SEND)), soundB = h('button', { type: 'button', onclick: () => { mem.sound = !(mem.sound ?? !!Rec); if (!mem.sound) hush(); keep(); paint(); } }), title = h('b', {}, 'Voice guide', h('small', {}, 'Automated, not a person'));
 const start = h('button', { type: 'button', class: 'start', onclick: () => { open(true); } }, icon(MIC), Rec ? 'Talk' : 'Ask', h('span', {}, 'to the guide')), form = h('form', { onsubmit: (e) => { e.preventDefault(); const t = box.value.trim(); if (t) { box.value = ''; void ask(t, t); } } }, mic, box, send), panel = h('section', { class: 'panel', 'aria-label': 'Voice guide', hidden: true }, h('header', {}, title, soundB, h('button', { type: 'button', 'aria-label': 'Close the guide', onclick: () => open(false) }, icon(CLOSE))), log, h('div', { class: 'foot' }, live, form, note));
 shadow.append(h('style', {}, CSS), start, panel); if (S.color) host.style.setProperty('--guide-color', S.color); if (S.accent) host.style.setProperty('--guide-accent', S.accent); host.style.setProperty('--guide-font', S.font || getComputedStyle(document.body).fontFamily); if (S.lift) host.style.setProperty('--guide-lift', S.lift);
 panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') open(false); });
 box.addEventListener('input', () => paint());
 
+const cfg = {}; // filled in once the data has loaded
 const status = (t) => { live.textContent = t; };
-function notice() { note.textContent = !Rec ? 'This browser can’t listen, so type your question. Chrome, Edge and Safari can.' : local ? 'Your voice is turned into text on this device.' : 'When you use the microphone, your browser may send the sound to its maker, such as Google or Apple, to turn it into text. This site doesn’t receive or keep it.'; }
+function notice() {
+  const offer = (label) => (cfg.ai && CAN ? h('button', { type: 'button', onclick: () => void turnOn('listen') }, label) : null);
+  if (on.listen) note.replaceChildren('Your voice is turned into text on this device. ', Rec ? h('button', { type: 'button', onclick: () => { on.listen = false; want.set('listen', false); notice(); } }, 'Use the browser’s own instead') : '');
+  else if (!Rec) note.replaceChildren('This browser can’t listen by itself. ', offer('Add listening on this device (55 MB)') ?? 'Type your question, or use Chrome, Edge or Safari.');
+  else if (local) note.replaceChildren('Your voice is turned into text on this device.');
+  else note.replaceChildren('Your browser may send what you say to its maker, such as Google or Apple, to turn it into text. This site doesn’t receive or keep it. ', offer('Keep it on this device (55 MB)') ?? '');
+}
 function paint() {
-  const on = !!rec, talk = !on && speaking > 0 && synth?.speaking, sound = mem.sound ?? !!Rec; if (mic) { mic.toggleAttribute('data-on', on); mic.setAttribute('aria-label', on ? 'Stop listening' : 'Talk'); mic.replaceChildren(icon(on ? STOPPED : MIC)); mic.hidden = !!box.value; } send.hidden = !!mic && !box.value; void talk;
+  const on = !!rec, talk = !on && speaking > 0 && synth?.speaking, sound = mem.sound ?? !!Rec; if (mic) { mic.toggleAttribute('data-on', on); mic.setAttribute('aria-label', on ? 'Stop listening' : 'Talk'); mic.replaceChildren(icon(on ? STOPPED : MIC)); mic.hidden = !!box.value || (!Rec && !on.listen); } send.hidden = !!mic && !mic.hidden; void talk;
   soundB.replaceChildren(icon(sound ? SOUND : MUTE)); soundB.setAttribute('aria-label', 'Read answers aloud'); soundB.setAttribute('aria-pressed', String(sound)); soundB.hidden = !synth;
 }
 const TIPS = ['3 bedrooms under $450,000', 'Homes near the train in Palatine', 'What did 1343 East Dorothy Drive sell for?', 'Take me inside'];
@@ -198,14 +239,16 @@ const put = (...el) => { log.append(...el); requestAnimationFrame(() => { log.sc
 function open(on) {
   mem.open = on; keep(); panel.hidden = !on; start.hidden = on; host.toggleAttribute('data-open', on); host.toggleAttribute('data-scene', !!frame()); if (!on) { rec?.abort(); hush(); start.focus(); return; }
   notice(); paint(); askLocal().catch(() => {}); if (!log.childElementCount) { if (mem.log.length) { for (const [who, t] of mem.log) log.append(h('p', { class: who }, t)); requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; }); } else put(h('p', { class: 'it' }, `${Rec ? 'Tap the microphone and ask' : 'Ask'} for a home, a street or a price. Try one of these:`), tips()); }
-  void load().then((d) => { name.first = d.agent.first; title.lastChild.textContent = `Automated, not ${d.agent.first}`; }).catch(() => {}); (mic ?? box).focus({ preventScroll: true });
+  void load().then((d) => { cfg.ai = d.ai; notice(); void wake(); name.first = d.agent.first; title.lastChild.textContent = `Automated, not ${d.agent.first}`; }).catch(() => {}); (mic ?? box).focus({ preventScroll: true });
 }
 
 /** Answers a request, given as words or as a ready command. */
 let busy = 0;
 async function ask(what, shown, byVoice = false) {
   const mine = ++busy; hush(); status(''); if (shown) { put(h('p', { class: 'me' }, shown)); mem.log.push(['me', shown]); } const wait = h('p', { class: 'it dots', 'aria-hidden': 'true' }); const slow = setTimeout(() => log.append(wait), 250);
-  let a, d; try { d = await load(); name.first = d.agent.first; const c = typeof what === 'string' ? read(what, d.places) : what; a = await (DO[c.do] ?? DO.unknown)(d, c); } catch (e) { console.error(e); a = { say: 'I couldn’t load that. Check your connection and try again.' }; }
+  let a, d; try { d = await load(); name.first = d.agent.first; let c = typeof what === 'string' ? read(what, d.places) : what;
+    if (on.meaning && typeof what === 'string' && !['fairhousing', 'find', 'sold', 'facts'].includes(c.do)) { const near = await meaning(what).catch(() => null), m = near?.cmd, loose = ['search', 'market', 'contact', 'recent'].includes(c.do) && !c.where && !FILTERS.some((k) => c[k]); if (m && (c.do === 'unknown' || m.do === 'fairhousing' || (loose && near.sure && m.do !== c.do))) c = m.a != null ? { do: 'answer', n: m.a, text: what } : { ...c, ...m, text: what }; }
+    a = await (DO[c.do] ?? DO.unknown)(d, c); } catch (e) { console.error(e); a = { say: 'I couldn’t load that. Check your connection and try again.' }; }
   clearTimeout(slow); wait.remove(); if (mine !== busy || a.quiet) return; if (a.homes?.length) mem.met = true;
   const p = h('p', { class: 'it' }, a.title ? h('b', {}, a.title) : null, a.say); log.append(p); if (a.homes?.length) log.append(h('div', { class: 'homes', tabindex: 0, role: 'group', 'aria-label': 'Homes' }, a.homes.map(card))); if (a.acts?.length) log.append(h('div', { class: 'row' }, a.acts.map(([t, to]) => (typeof to === 'string' ? h('a', { href: to }, t) : h('button', { type: 'button', onclick: to }, t))))); if (a.tips) log.append(tips());
   requestAnimationFrame(() => { const top = shown ? p.previousElementSibling ?? p : p; log.scrollTop = Math.max(0, top.offsetTop - 14); }); while (log.childElementCount > 40) log.firstChild.remove();

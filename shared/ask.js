@@ -75,6 +75,7 @@ export function read(said, places = []) {
     else {
       if ((m = rest.match(new RegExp(`\\b(?:under|below|less than|up to|max(?:imum)?(?: of)?|no more than|at most|within|cheaper than|budget(?: is| of)?(?: about| around)?|spend(?: up to| about| around)?|afford(?: up to| about| around)?) ?${num}`)) ?? rest.match(new RegExp(`${num} (?:or less|or under|max|tops)\\b`)))) out.max = price(+m[1]);
       if ((m = rest.match(new RegExp(`\\b(?:over|above|more than|at least|starting at|min(?:imum)?(?: of)?) ${num}`)) ?? rest.match(new RegExp(`${num} (?:or more|and up|plus)\\b`)))) out.min = price(+m[1]);
+      if (out.min < 50000) delete out.min; if (out.max < 20000) delete out.max;
       if (!out.min && !out.max && (m = rest.match(new RegExp(`\\b(?:around|about|roughly) ${num}`))) && +m[1] >= 50) { out.min = Math.round(price(+m[1]) * 0.9); out.max = Math.round(price(+m[1]) * 1.1); }
     }
     if (has(/\b(condos?|apartments?)\b/)) out.type = 'Condo'; else if (has(/\btown ?(homes?|houses?)\b/)) out.type = 'Townhome';
@@ -97,7 +98,7 @@ export function read(said, places = []) {
   if (addressed) return { do: has(/\b(sold|sell|sale|sales|paid|pay|worth|price|cost|value|history)\b/) ? 'sold' : has(/\b(tell|about|built|big|size|bedrooms|facts)\b/) ? 'facts' : 'find', address: addressed, text };
 
   // ---- Reaching the realtor, and the seller's side
-  if (has(/\b(call|text|email|e-mail|message|contact|reach|talk to|speak (to|with)|phone|number for|get in touch|schedule|book|set up|appointment|showing|tour (it|this|that) in person)\b/) && !has(/\b(virtual|3d)\b/)) return say('contact');
+  if (has(/\b(call|text|email|e-mail|message|contact|reach|talk to|speak (to|with)|phone|(his|her|their|your|phone) number|get in touch|schedule|book (a|an|it|this)( (tour|showing|visit|time|appointment))|set up|appointment|showing|tour (it|this|that) in person)\b/) && !has(/\b(virtual|3d)\b/)) return say('contact');
   if (!has(/\b(when|time|how long|why|should|how do)\b/) && has(/\b(my|our) (home|house|place|condo|property|townhome)\b/) && has(/\b(worth|value|sell|price|get for|estimate|list)\b/)) return say('worth');
   if (!has(/\b(when|time|how long|why|should)\b/) && has(/\b(sell(ing)?|list(ing)?) (a|my|our) (home|house|place|condo)\b|\bwhat if i sell\b/)) return say('sell');
   if (has(/\b(mortgage|per month|a month|monthly)\b/) || has(/(?<!down )\bpayments?\b/)) { const m = text.match(/\b(\d{3,8})\b/), d = text.match(/(\d{1,2}(?:\.\d+)?) ?(?:%|percent) down/), r = text.match(/(?:at|rate(?: of)?) (\d{1,2}(?:\.\d+)?) ?(?:%|percent)/); return say('payment', { ...(m ? { price: +m[1] < 2000 ? +m[1] * 1000 : +m[1] } : {}), ...(d ? { down: +d[1] } : {}), ...(r ? { rate: +r[1] } : {}) }); }
@@ -122,7 +123,7 @@ export function read(said, places = []) {
   if (has(/\b(compare|difference|versus|vs)\b/)) return say('market');
 
   // ---- Searching
-  const noun = has(/\b(homes?|houses?|listings?|condos?|town ?homes?|places? (to|for)|for sale|available|something|anything|buy|search|find me|looking for)\b/), more = /^(and|but|what about|how about|with|only|just|now|make (it|that)|ok(ay)?|also|in|under|over|near|close)\b/.test(text) || has(/\b(instead|too)$/);
+  const noun = has(/\b(homes?|houses?|listings?|condos?|town ?homes?|places? (to|for)|for sale|available|something|anything|(?<!good )buy|search|find me|looking for)\b/), more = /^(and|but|what about|how about|with|only|just|now|make (it|that)|ok(ay)?|also|in|under|over|near|close)\b/.test(text) || has(/\b(instead|too)$/);
   if (has(/\b(cheaper|less expensive|lower price|something smaller|bigger|larger|more (space|bedrooms|room))\b/) && !filters) return { ...say('search'), more: true, shift: has(/cheaper|less|lower/) ? 'cheaper' : has(/smaller/) ? 'smaller' : has(/bedrooms/) ? 'beds' : 'bigger' };
   if (filters || (place && noun) || (noun && has(/\b(show|see|find|search|look\w*|want|need|any|what|all|have|list|browse|buy)\b/) && !has(/\b(why|when|should|can i|do i|does|how|steps?|process|difference|insurance|inspection|closing|offer|loan|taxes)\b/))) return { do: 'search', ...out, ...(more && !(place && filters > 1) ? { more: true } : {}), text };
   if (place && (show || text.split(' ').length <= 5)) return more ? { do: 'search', ...out, more: true, text } : say('place');

@@ -36,7 +36,7 @@ mkdirSync(`${out}/data`); writeFileSync(`${out}/data/records.json`, JSON.stringi
 // ---- What the voice guide knows
 const townId = (t) => t.toLowerCase().replace(/ /g, '-');
 writeFileSync(`${out}/data/guide.json`, JSON.stringify({
-  agent: { name: A.name, first: A.first, phone: A.phone }, asOf: C.market.asOf,
+  ai: existsSync('site/ai/out/worker.js') && existsSync('site/ai/vectors.json'), agent: { name: A.name, first: A.first, phone: A.phone }, asOf: C.market.asOf,
   towns: C.market.towns.map((t) => ({ id: townId(t.name), name: t.name, median: t.median, sales: t.sales, schools: C.towns[townId(t.name)].parts.find(([k]) => k === 'Schools')?.[1] })),
   hoods: hoods.map((h) => ({ id: h.id, name: h.name, town: townId(h.town), about: h.about, median: h.sold.length >= 5 ? h.median : 0, sold: h.sold.length, latest: h.sold.slice(0, 3).map((s) => [s.street, s.when, s.price]) })),
   homes: homes.map((h) => ({ id: h.id, i: h.i, hood: h.hood, town: townId(h.town), street: h.street, price: h.price, beds: h.beds, baths: h.baths, sqft: h.sqft, year: h.year, near: h.near, text: h.story.text, img: `../img/homes/${h.id}.webp` })),
@@ -113,6 +113,11 @@ const arts = full ? full.map((a) => ({ date: a.date, title: a.title, lead: a.lea
   for (const h of hoods) parts.push([`Buying in ${h.name}`, h.buy, `neighborhoods/${h.id}.html`]);
   for (const [g, at] of [[C.buy, 'buy.html'], [C.sell, 'sell.html']]) for (const [q, t] of [...g.faq, ...g.steps]) parts.push([q, t.replaceAll('{first}', A.first), at]);
   writeFileSync(`${out}/data/guide-answers.json`, JSON.stringify([...C.faq.flatMap(([, l]) => l.map(([q, t]) => [q, t.replaceAll('{first}', A.first), 'resources-faq.html'])), ...parts])); console.log(parts.length, 'passages for the guide');
+  // The optional AI (site/ai), when it has been built
+  if (existsSync('site/ai/out/worker.js') && existsSync('site/ai/vectors.json')) {
+    const { items } = await import('./ai/meaning.mjs'), v = read('site/ai/vectors.json'), all = items(read(`${out}/data/guide-answers.json`)), known = all.filter(([t]) => v[t]); if (known.length < all.length) console.log(`${all.length - known.length} new answers aren't in the AI's examples yet: run "npm run vectors" in site/ai`);
+    cpSync('site/ai/out', `${out}/assets/ai`, { recursive: true }); writeFileSync(`${out}/data/guide-meaning.json`, JSON.stringify({ commands: known.map(([, c]) => c), vectors: Buffer.concat(known.map(([t]) => Buffer.from(v[t], 'base64'))).toString('base64') })); console.log('AI options included');
+  }
 }
 const artList = (list, r) => `<ul class="arts">${list.map((a) => `<li><a href="${a.href.startsWith('http') ? '' : r}${a.href}"><time datetime="${a.date}">${day(a.date)}</time><b>${esc(a.title)}</b></a></li>`).join('')}</ul>`;
 
