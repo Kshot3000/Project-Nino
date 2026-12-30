@@ -17,7 +17,7 @@ vec3 look(vec3 d,vec3 c,mat3 R,sampler2D I,sampler2D D,out float e){ // follow t
 void main(){vec2 p=(gl_FragCoord.xy*2.-res)/res.y*tz;vec3 d=normalize(V*vec3(p.x,1.,p.y));float e0,e1;
  vec3 a=look(d,C0,R0,I0,D0,e0),b=look(d,C1,R1,I1,D1,e1);float k=smoothstep(.22,.78,f),w0=(1.-k+.002)/(.004+e0),w1=(k+.002)/(.004+e1);o=vec4((a*w0+b*w1)/max(w0+w1,1e-6),al);}`;
 const FA=`#version 300 es
-precision highp float;uniform vec2 res,cam,uv0;uniform float tz,h,lat0,sky;uniform mat3 V;uniform float w[9];uniform sampler2D T0,T1,T2,T3,T4,T5,T6,T7,T8;out vec4 o;const float R=6378137.,PI=3.14159265;
+precision highp float;uniform vec2 res,cam,uv0,usa;uniform float tz,h,lat0,sky;uniform mat3 V;uniform float w[9];uniform sampler2D T0,T1,T2,T3,T4,T5,T6,T7,T8;out vec4 o;const float R=6378137.,PI=3.14159265;
 float ath(float x){return .5*log((1.+x)/(1.-x));}
 vec3 pick(int k,vec2 q){if(k==1)return texture(T1,q).rgb;if(k==2)return texture(T2,q).rgb;if(k==3)return texture(T3,q).rgb;if(k==4)return texture(T4,q).rgb;if(k==5)return texture(T5,q).rgb;if(k==6)return texture(T6,q).rgb;if(k==7)return texture(T7,q).rgb;return texture(T8,q).rgb;}
 void main(){vec2 p=(gl_FragCoord.xy*2.-res)/res.y*tz;vec3 d=normalize(V*vec3(p.x,1.,p.y));float b=(R+h)*d.z,c=h*(2.*R+h),D=b*b-c;
@@ -27,11 +27,11 @@ void main(){vec2 p=(gl_FragCoord.xy*2.-res)/res.y*tz;vec3 d=normalize(V*vec3(p.x
  float s0=sin(lat0),c0=cos(lat0),ds=(e.y*c0+dz*s0)/R,s1=clamp(s0+ds,-.9999,.9999),lon=atan(e.x,(R+dz)*c0-e.y*s0);
  vec2 m=cam+vec2(lon,ath(clamp(ds/(1.-s0*(s0+ds)),-.99999,.99999)))/(2.*PI);                    // map position measured from the place, in whole-Earth widths
  vec2 g=uv0+vec2(m.x,-m.y);vec3 col=textureGrad(T0,vec2(g.x,clamp(g.y,.004,.996)),dFdx(m)*vec2(1,-1),dFdy(m)*vec2(1,-1)).rgb;float z=1.;
- for(int k=1;k<9;k++){z*=4.;vec2 q=m*z;float edge=1.-smoothstep(.36,.495,max(abs(q.x),abs(q.y))),a=edge*w[k];vec3 x=pick(k,vec2(.5+q.x,.5-q.y));col=mix(col,x,a);}
+ for(int k=1;k<9;k++){z*=4.;vec2 q=(k==1?m-usa:m)*z;float edge=1.-smoothstep(.36,.495,max(abs(q.x),abs(q.y))),a=edge*w[k];vec3 x=pick(k,vec2(.5+q.x,.5-q.y));col=mix(col,x,a);}
  float rim=pow(1.-clamp(-d.z*0.+dot(normalize(vec3(e,R+dz)),-d),0.,1.),3.);col=mix(col,mix(vec3(.45,.65,.95),air,sky),rim*mix(.75,.9,sky)*(sky>.5?smoothstep(.2,1.,rim):1.));o=vec4(col,1);}`;
 const rad = Math.PI / 180, lerp = (a, b, f) => a + (b - a) * f, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), ease = (x) => x * x * (3 - 2 * x), num = (i) => String(i).padStart(3, '0');
 const mx = (l) => l / 360, my = (l) => Math.asinh(Math.tan(l * rad)) / (2 * Math.PI), turnTo = (a, b, t) => a + ((((b - a + 540) % 360) + 360) % 360 - 180) * t;
-const SPACE = 1.35e7, HOME = { lon: -93, lat: 38 };
+const FAR = 1.35e7, HOME = { lon: -96, lat: 38.3 }, USA = [0.234375, 0.375]; // the middle of usa.webp, which covers a quarter of the map's width
 
 /** box holds a canvas, buttons with data-do (fwd, back, auto, up) and elements with data-say (title, note). opts: base, cities, start, onplace */
 export function createWalk(box, opts) {
@@ -40,7 +40,7 @@ export function createWalk(box, opts) {
   const still = matchMedia('(prefers-reduced-motion:reduce)').matches, small = matchMedia('(pointer:coarse)').matches, saver = navigator.connection?.saveData;
   const compile = (fs) => { const p = gl.createProgram(); for (const [t, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]]) { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); gl.attachShader(p, x); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p)); gl.useProgram(p); return p; };
   const pr = compile(FS), U = Object.fromEntries(['res', 'tz', 'f', 'V', 'R0', 'R1', 'C0', 'C1', 'I0', 'I1', 'D0', 'D1', 'dmax', 'al'].map((k) => [k, gl.getUniformLocation(pr, k)])); [U.I0, U.I1, U.D0, U.D1].forEach((u, i) => gl.uniform1i(u, i));
-  const pa = compile(FA), Q = Object.fromEntries(['res', 'cam', 'uv0', 'tz', 'h', 'lat0', 'sky', 'V', 'w'].map((k) => [k, gl.getUniformLocation(pa, k)])); for (let k = 0; k < 9; k++) gl.uniform1i(gl.getUniformLocation(pa, `T${k}`), k);
+  const pa = compile(FA), Q = Object.fromEntries(['res', 'cam', 'uv0', 'usa', 'tz', 'h', 'lat0', 'sky', 'V', 'w'].map((k) => [k, gl.getUniformLocation(pa, k)])); for (let k = 0; k < 9; k++) gl.uniform1i(gl.getUniformLocation(pa, `T${k}`), k);
   gl.bindVertexArray(gl.createVertexArray()); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); const big = gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 4096;
 
   // ---- Pictures
@@ -67,18 +67,21 @@ export function createWalk(box, opts) {
   };
   const ready = (P) => (P.ready ??= (async () => {
     P.sc = await (await fetch(`${P.base}scene.json`)).json(); P.tex = [];
-    for (let k = 1; k < P.levels; k++) P.tex[k] = await pack(`${P.base}air/${k}.webp`).then((b) => createImageBitmap(b)).then((m) => upload(m, 15, 0, 'edge')).catch((e) => (console.warn(e), null));
+    for (let k = 2; k < P.levels; k++) P.tex[k] = await pack(`${P.base}air/${k}.webp`).then((b) => createImageBitmap(b)).then((m) => upload(m, 15, 0, 'edge')).catch((e) => (console.warn(e), null));
   })().catch((e) => { P.ready = null; throw e; }));
+  let usa = null, w1 = 0; pack(`${opts.base}streets/usa.webp`).then((b) => createImageBitmap(b)).then((m) => { usa = upload(m, 15, 0, 'edge'); wake(); }).catch(() => {});
   let world = null; const space = pack(`${opts.base}streets/world.webp`).then((b) => createImageBitmap(b)).then((m) => { world = upload(m, 15, 0, 'wrap'); });
 
   // ---- The view from above
-  let mode = 'air', cur = places[0], fly = null; const E = { ...HOME, h: SPACE, yaw: 0, pitch: -90, fov: 45 };
+  let mode = 'air', cur = places[0], fly = null; let roam = false; const E = { ...HOME, h: FAR, yaw: 0, pitch: -90, fov: 45 };
   const view = (y, p) => { const cy = Math.cos(y), sy = Math.sin(y), cp = Math.cos(p), sp = Math.sin(p); return [cy, -sy, 0, sy * cp, cy * cp, sp, -sy * sp, -cy * sp, cp]; };
   const layer = box.querySelector('.pins'), pins = places.map((P, i) => { const b = document.createElement('button'); b.className = 'pin'; b.type = 'button'; const nm = document.createElement('span'); nm.className = 'pinname'; nm.textContent = P.town; b.setAttribute('aria-label', P.name); b.append(nm); b.hidden = true; b.onclick = () => visit(i); layer.append(b); return b; });
+  // high enough to fit the whole country on this screen, from coast to coast
+  const home = () => { const a = cv.clientWidth / Math.max(1, cv.clientHeight); return a < 0.95 ? 6.3e6 : clamp(6.2e6 / a, 4.45e6, 6.3e6); };
   const wideFix = () => Math.tan((E.fov * rad) / 2) * Math.max(1, E.h > 2e6 ? (cv.height / cv.width) * 0.95 : 1);
   const show = () => {
     const w = mode === 'walk', where = w ? 'walk' : fly ? 'fly' : 'air'; box.dataset.mode = where; const P = w ? street : fly?.to ?? null;
-    say('title', w ? P.name : fly?.to ? P.name : fly ? 'Back to space' : 'Pick a city'); say('note', w ? `${P.photos} real street photos${P.taken ? `, taken ${P.taken}` : ''}. Drag to look around.` : fly?.to ? 'Flying there' : fly ? '' : 'Pick one by name and you fly down to its street.');
+    say('title', w ? P.name : fly?.to ? P.name : fly ? 'Back to the map' : 'Pick a city'); say('note', w ? `${P.photos} real street photos${P.taken ? `, taken ${P.taken}` : ''}. Drag to look around.` : fly?.to ? 'Flying there' : fly ? '' : 'Pick one by name and you fly down to its street.');
     opts.onplace?.(P?.id ?? null, where);
   };
   const go = (v) => { auto = v; const b = find('auto'); if (b) { b.textContent = v ? 'Stop' : 'Walk for me'; b.setAttribute('aria-pressed', !!v); } };
@@ -86,31 +89,31 @@ export function createWalk(box, opts) {
     const P = places[i]; go(0); keys.clear(); mode = 'air'; land = 0; const mine = (fly = { to: P, t: 0, wait: 1, a: { ...E }, dur: 10 }); show(); wake();
     try { await ready(P); } catch { if (fly === mine) { fly = null; show(); say('note', 'That street could not load. Check the connection and try again.'); } return; } if (fly === mine) { enter(P); fly.wait = 0; }
   }
-  const up = () => { go(0); keys.clear(); mode = 'air'; fly = { to: null, t: 0, wait: 0, a: { ...E }, dur: 5 }; show(); wake(); };
+  const up = () => { roam = false; go(0); keys.clear(); mode = 'air'; fly = { to: null, t: 0, wait: 0, a: { ...E }, dur: 5 }; show(); wake(); };
   const drawAir = () => {
-    const P = cur, vh = E.h * 2 * Math.tan((E.fov * rad) / 2), co = Math.cos(E.lat * rad), w = [1]; for (let k = 1; k < 9; k++) { const z = (40075016 * co) / 4 ** k; w[k] = P.tex?.[k] ? ease(clamp((2.1 * z - vh) / (1.2 * z), 0, 1)) : 0; }
-    gl.useProgram(pa); gl.disable(gl.BLEND); gl.uniform2f(Q.res, cv.width, cv.height); gl.uniform2f(Q.cam, mx(E.lon) - mx(P.lon), my(E.lat) - my(P.lat)); gl.uniform2f(Q.uv0, 0.5 + mx(P.lon), 0.5 - my(P.lat)); gl.uniform1f(Q.tz, wideFix()); gl.uniform1f(Q.h, E.h); gl.uniform1f(Q.lat0, E.lat * rad); gl.uniform1f(Q.sky, 1 - ease(clamp((Math.log(E.h) - 9) / 4, 0, 1))); gl.uniformMatrix3fv(Q.V, false, view(E.yaw * rad, E.pitch * rad)); gl.uniform1fv(Q.w, w);
-    for (let k = 0; k < 9; k++) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, (k ? P.tex?.[k] : world) || null); } gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const P = cur, vh = E.h * 2 * Math.tan((E.fov * rad) / 2), co = Math.cos(E.lat * rad), w = [1]; if (usa && !w1) w1 = performance.now(); const fade = clamp((performance.now() - w1) / 500, 0, 1); for (let k = 1; k < 9; k++) { const z = (40075016 * co) / 4 ** k; w[k] = (k > 1 ? P.tex?.[k] : usa) ? ease(clamp((1.9 * z - vh) / z, 0, 1)) : 0; }
+    gl.useProgram(pa); gl.disable(gl.BLEND); gl.uniform2f(Q.res, cv.width, cv.height); gl.uniform2f(Q.cam, mx(E.lon) - mx(P.lon), my(E.lat) - my(P.lat)); gl.uniform2f(Q.uv0, 0.5 + mx(P.lon), 0.5 - my(P.lat)); gl.uniform2f(Q.usa, USA[0] - 0.5 - mx(P.lon), 0.5 - USA[1] - my(P.lat)); w[1] *= fade; gl.uniform1f(Q.tz, wideFix()); gl.uniform1f(Q.h, E.h); gl.uniform1f(Q.lat0, E.lat * rad); gl.uniform1f(Q.sky, 1 - ease(clamp((Math.log(E.h) - 9) / 4, 0, 1))); gl.uniformMatrix3fv(Q.V, false, view(E.yaw * rad, E.pitch * rad)); gl.uniform1fv(Q.w, w);
+    for (let k = 0; k < 9; k++) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, (k > 1 ? P.tex?.[k] : k ? usa : world) || null); } gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
   const placePins = () => {
     const V = view(E.yaw * rad, E.pitch * rad), R = 6378137, tz = wideFix(), on = mode === 'air' && !fly && world, W = cv.clientWidth, H = cv.clientHeight, put = [];
     places.forEach((P, i) => {
       const b = pins[i], a = P.lat * rad, f = E.lat * rad, l = (P.lon - E.lon) * rad, x = R * Math.cos(a) * Math.sin(l), y = R * (Math.sin(a) * Math.cos(f) - Math.cos(a) * Math.cos(l) * Math.sin(f)), z = R * (Math.sin(a) * Math.sin(f) + Math.cos(a) * Math.cos(l) * Math.cos(f)), q = z - R - E.h, X = V[0] * x + V[1] * y + V[2] * q, F = V[3] * x + V[4] * y + V[5] * q, up = V[6] * x + V[7] * y + V[8] * q, vis = on && F > 0 && z > (R * R) / (R + E.h); b.hidden = !vis; if (!vis) return;
-      put.push({ b, x: W / 2 + (X / F / tz) * (H / 2), y: H / 2 - (up / F / tz) * (H / 2) });
+      put.push({ b, lat: P.lat, lon: P.lon, x: W / 2 + (X / F / tz) * (H / 2), y: H / 2 - (up / F / tz) * (H / 2) });
     });
     // names of nearby cities fan out down a column beside their dots, so none covers another
     // a phone has no room for them all, so one name shows at a time
-    if (W < 700) { const n = still ? 0 : Math.floor(performance.now() / 2600) % places.length; for (const p of put) { p.b.style.transform = `translate(${p.x}px,${p.y}px)`; p.b.style.setProperty('--dy', '0px'); p.b.classList.toggle('left', p.x > W / 2 + 20); p.b.classList.toggle('lit', p.b === pins[n]); } layer.classList.add('one'); return; } layer.classList.remove('one');
-    put.sort((a, b) => a.y - b.y || a.x - b.x); const groups = []; for (const p of put) { const g = groups.find((g) => Math.abs(g[0].x - p.x) < 130 && Math.abs(g[g.length - 1].y - p.y) < 48); if (g) g.push(p); else groups.push([p]); }
-    for (const g of groups) { const mid = g.reduce((n, p) => n + p.y, 0) / g.length; g.forEach((p, i) => { const right = i % 2 === 0 || g.length < 2, row = Math.floor(i / 2), rows = Math.ceil(g.length / 2), dy = (row - (rows - 1) / 2) * 50 + mid - p.y; p.b.style.transform = `translate(${p.x}px,${p.y}px)`; p.b.style.setProperty('--dy', `${dy}px`); p.b.classList.toggle('left', !right); }); }
+    if (W < 700) { const n = still ? 0 : Math.floor(performance.now() / 2600) % places.length; for (const p of put) { p.b.style.transform = `translate(${p.x}px,${p.y}px)`; p.b.style.setProperty('--dy', '0px'); p.b.style.setProperty('--dx', '0px'); p.b.classList.toggle('left', p.x > W / 2 + 20); p.b.classList.toggle('lit', p.b === pins[n]); } layer.classList.add('one'); return; } layer.classList.remove('one');
+    put.sort((a, b) => b.lat - a.lat); const groups = []; for (const p of put) { const g = groups.find((g) => Math.abs(g[0].x - p.x) < 130 && Math.abs(g[g.length - 1].y - p.y) < 48); if (g) g.push(p); else groups.push([p]); }
+    for (const g of groups) { for (let i = 0; i + 1 < g.length; i += 2) if (g[i].lon < g[i + 1].lon) [g[i], g[i + 1]] = [g[i + 1], g[i]]; const mid = g.reduce((n, p) => n + p.y, 0) / g.length; g.forEach((p, i) => { const right = i % 2 === 0 || g.length < 2, row = Math.floor(i / 2), rows = Math.ceil(g.length / 2), dy = (row - (rows - 1) / 2) * 50 + mid - p.y; p.b.style.transform = `translate(${p.x}px,${p.y}px)`; p.b.style.setProperty('--dy', `${dy}px`); p.b.style.setProperty('--dx', `${right ? Math.max(...g.map((o) => o.x)) - p.x : p.x - Math.min(...g.map((o) => o.x))}px`); p.b.classList.toggle('left', !right); }); }
   };
   const airStep = (dt) => {
     if (fly && !fly.wait) {
       fly.t = still ? 1 : Math.min(1, fly.t + dt / fly.dur); const t = fly.t, P = fly.to, a = fly.a;
-      if (!P) { const q = ease(t); E.h = Math.exp(lerp(Math.log(a.h), Math.log(SPACE), q)); E.pitch = lerp(a.pitch, -90, ease(clamp(t * 2.5, 0, 1))); E.yaw = turnTo(a.yaw, 0, ease(clamp(t * 1.6, 0, 1))); E.fov = lerp(a.fov, 45, clamp(t * 3, 0, 1)); const k = ease(clamp(t * 1.4 - 0.4, 0, 1)); E.lat = lerp(a.lat, HOME.lat, k); E.lon = lerp(a.lon, HOME.lon, k); }
+      if (!P) { const q = ease(t); E.h = Math.exp(lerp(Math.log(a.h), Math.log(home()), q)); E.pitch = lerp(a.pitch, -90, ease(clamp(t * 2.5, 0, 1))); E.yaw = turnTo(a.yaw, 0, ease(clamp(t * 1.6, 0, 1))); E.fov = lerp(a.fov, 45, clamp(t * 3, 0, 1)); const k = ease(clamp(t * 1.4 - 0.4, 0, 1)); E.lat = lerp(a.lat, HOME.lat, k); E.lon = lerp(a.lon, HOME.lon, k); }
       else {
-        const far = Math.hypot(P.at[0] - a.lon, P.at[1] - a.lat) * 1e5, top = Math.max(a.h, Math.min(SPACE, far * 2.2)), k = top > a.h * 1.01 ? 0.3 : 0, u = k && t < k ? 0 : ease((t - k) / (1 - k)); E.h = t < k ? Math.exp(lerp(Math.log(a.h), Math.log(top), ease(t / k))) : Math.exp(lerp(Math.log(top), Math.log(60), u));
-        const g = ease(clamp((t - k * 0.7) / (k ? 0.32 : 0.42), 0, 1)); if (cur !== P && (g > 0.5 || E.h > 5e6)) cur = P; const low = 1 - ease(clamp((Math.log(E.h) - Math.log(60)) / (Math.log(1100) - Math.log(60)), 0, 1)), hd = head(A0) / rad, turn = 1 - ease(clamp((Math.log(E.h) - 7) / 4, 0, 1));
+        const far = Math.hypot(P.at[0] - a.lon, P.at[1] - a.lat) * 1e5, top = Math.max(a.h, Math.min(home(), far * 2.2)), k = top > a.h * 1.01 ? 0.3 : 0, u = k && t < k ? 0 : ease((t - k) / (1 - k)); E.h = t < k ? Math.exp(lerp(Math.log(a.h), Math.log(top), ease(t / k))) : Math.exp(lerp(Math.log(top), Math.log(60), u));
+        const g = ease(clamp((t - k * 0.7) / (k ? 0.32 : 0.42), 0, 1)); if (cur !== P && (g > 0.5 || E.h > 4.3e6)) cur = P; const low = 1 - ease(clamp((Math.log(E.h) - Math.log(60)) / (Math.log(1100) - Math.log(60)), 0, 1)), hd = head(A0) / rad, turn = 1 - ease(clamp((Math.log(E.h) - 7) / 4, 0, 1));
         E.yaw = k && t < k ? turnTo(a.yaw, 0, t / k) : turnTo(0, hd, turn); E.pitch = k && t < k ? lerp(a.pitch, -90, t / k) : lerp(-90, -24, low); E.fov = lerp(45, 68, low);
         const bk = (E.h / Math.tan(-E.pitch * rad)) * 0.55, y = E.yaw * rad, la = P.at[1] - (Math.cos(y) * bk) / 110900, lo = P.at[0] - (Math.sin(y) * bk) / (111320 * Math.cos(P.at[1] * rad)); E.lat = lerp(a.lat, la, g); E.lon = lerp(a.lon, lo, g);
       }
@@ -125,10 +128,10 @@ export function createWalk(box, opts) {
   for (const [name, k] of [['fwd', 'f'], ['back', 'b']]) { const b = find(name); if (!b) continue; b.onpointerdown = (e) => { b.setPointerCapture(e.pointerId); go(0); keys.add(k); }; b.onpointerup = b.onpointercancel = () => keys.delete(k); b.onkeydown = (e) => { if (e.code === 'Enter' || e.code === 'Space') { go(0); keys.add(k); e.preventDefault(); } }; b.onkeyup = b.onblur = () => keys.delete(k); b.oncontextmenu = (e) => e.preventDefault(); }
   if (find('auto')) find('auto').onclick = () => { if (!auto && s > Z - 3) { s = A0; yaw = head(s); pitch = 0; } go(auto ? 0 : 1); }; if (find('up')) find('up').onclick = up;
   const pt = new Map(); let pinch = 0; cv.onpointerdown = (e) => { pt.set(e.pointerId, [e.clientX, e.clientY]); cv.setPointerCapture(e.pointerId); }; cv.onpointerup = cv.onpointercancel = (e) => { pt.delete(e.pointerId); pinch = 0; };
-  const zoomAir = (k) => { if (!fly) E.h = clamp(E.h * k, 2.5e6, SPACE); };
+  const zoomAir = (k) => { if (!fly) { roam = true; E.h = clamp(E.h * k, 1.6e6, FAR); } };
   cv.onpointermove = (e) => {
     const p = pt.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1], H = cv.clientHeight;
-    if (pt.size === 1) { if (mode === 'walk') { const k = (fov * rad) / H; yaw -= dx * k; if (e.pointerType !== 'touch' || opts.full) pitch = clamp(pitch + dy * k, -1.2, 1.3); } else if (!fly) { const m = (E.h * 2 * Math.tan((E.fov * rad) / 2)) / H / 111000; E.lon -= (dx * m) / Math.cos(E.lat * rad); if (e.pointerType !== 'touch' || opts.full) E.lat = clamp(E.lat + dy * m, -60, 70); } }
+    if (pt.size === 1) { if (mode === 'walk') { const k = (fov * rad) / H; yaw -= dx * k; if (e.pointerType !== 'touch' || opts.full) pitch = clamp(pitch + dy * k, -1.2, 1.3); } else if (!fly) { roam = true; const m = (E.h * 2 * Math.tan((E.fov * rad) / 2)) / H / 111000; E.lon -= (dx * m) / Math.cos(E.lat * rad); if (e.pointerType !== 'touch' || opts.full) E.lat = clamp(E.lat + dy * m, -60, 70); } }
     pt.set(e.pointerId, [e.clientX, e.clientY]); if (pt.size === 2) { const [a, b] = [...pt.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) mode === 'walk' ? (fov = clamp((fov * pinch) / d, 30, 85)) : zoomAir(pinch / d); pinch = d; }
   };
   if (opts.full) cv.addEventListener('wheel', (e) => { e.preventDefault(); if (mode === 'walk') fov = clamp(fov * Math.exp(e.deltaY * 0.0008), 30, 85); else zoomAir(Math.exp(e.deltaY * 0.0015)); }, { passive: false });
@@ -139,7 +142,7 @@ export function createWalk(box, opts) {
   const frame = (now) => {
     raf = on ? requestAnimationFrame(frame) : 0; const ms = now - last, dt = Math.min(0.05, ms / 1000); last = now;
     if (ms < 200 && shown) { slow += (ms - slow) * 0.06; if (++tick > 45) { const k = slow > 26 ? Math.max(0.45, sharp * 0.85) : slow < 17.5 && sharp < 1 ? Math.min(1, sharp * 1.08) : sharp; if (k !== sharp) { sharp = k; size(); } tick = 0; } }
-    if (street && !(fly && fly.t < 0.35)) stream(Math.round(seg(s))); if (mode !== 'walk') { if (!fly && !pt.size && !still && E.h > 5e6) E.lon = HOME.lon + Math.sin(now / 9000) * 6; airStep(dt); return; }
+    if (street && !(fly && fly.t < 0.35)) stream(Math.round(seg(s))); if (mode !== 'walk') { if (!fly && !roam) { E.h = home(); E.lat = HOME.lat; E.lon = HOME.lon + (still ? 0 : Math.sin(now / 9000) * 1.2); } airStep(dt); return; }
     if (land > 0) { land = Math.max(0, land - dt / 0.9); pitch = lerp(0, -0.2, ease(land)); if (!pins[0].hidden) placePins(); }
     // walking goes where you look, kept near the photos
     const h = head(s), df = keys.has('f') - keys.has('b'), dr = keys.has('r') - keys.has('l'), rel = yaw - h, sp = auto ? 1.9 : 3.2; let gs = (Math.cos(rel) * df - Math.sin(rel) * dr) * sp, gx = (Math.sin(rel) * df + Math.cos(rel) * dr) * 1.6; if (auto) { gs = 1.9; gx = -side * 0.5; } const q = 1 - Math.exp(-dt * 7); vs += (gs - vs) * q; vx += (gx - vx) * q;
