@@ -143,8 +143,8 @@ async function enter(d, cmd) {
     const n = location.search.match(/[?&]home=(\d+)/)?.[1], x = d.home[`${here}-${n}`] ?? current(d) ?? d.home[mem.list[mem.at]] ?? matches(d, { where: here })[0];
     if (x && (await drive({ do: 'search', where: x.hood, min: x.price, max: x.price, beds: x.beds }, 25000))?.ok) r = await drive(cmd, 25000);
   }
-  const what = cmd.room ? `the ${{ living: 'living room', dining: 'dining room' }[cmd.room] ?? cmd.room}` : 'inside'; if (r?.ok) return { say: cmd.room ? `Here’s ${what}.` : 'Come on in. These rooms are an example, not the inside of the real house.' };
-  if (r?.home && cmd.room) return { say: `I can’t show ${what} here. You can see the living room, kitchen, dining room, bedroom and bathroom.` };
+  const what = cmd.room ? `the ${{ living: 'living room', dining: 'dining room', entry: 'entry' }[cmd.room] ?? cmd.room}` : 'inside'; if (r?.ok) return { say: cmd.room ? `Here’s ${what}.` : 'Come on in. These rooms are an example, not the inside of the real house.' };
+  if (r?.home && cmd.room) return { say: `I can’t show ${what} here. You can see the entry, living room, kitchen, dining room, bedroom and bathroom.` };
   const x = current(d) ?? d.home[mem.list[0]] ?? matches(d, { where: here })[0] ?? d.homes[0]; mem.home = { id: x.id }; return { say: `Opening the sample home on ${x.street}. ${cmd.room ? `Then we’ll go to ${what}.` : 'We’ll go straight in.'}`, go: link('inside', { n: x.i, hood: x.hood }), then: cmd };
 }
 

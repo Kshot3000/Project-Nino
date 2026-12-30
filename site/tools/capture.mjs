@@ -18,5 +18,5 @@ const fly = (dist, pitch, yaw, hour) => p.evaluate(async ([d, pi, y, h]) => { ap
 if (only !== 'street') { await fly(330, -0.3, 0.35, 17.6); await wide('air'); }
 // A low view over one block, turned to where the trees hide the least
 await p.evaluate(async () => { app.setHour(17.3); const t = app.place, d = t.data, l = d.listings[1], o = d.buildings[l.b], x = d.x + o.x, z = d.z + o.z; let yaw = 0, top = -1e9; for (let a = 0; a < 6.28; a += 0.2) { const v = t.clearance(x + Math.sin(a) * 75, z + Math.cos(a) * 75, x, z) + Math.cos(a - o.r) * 2; if (v > top) { top = v; yaw = a; } } await app.rig.flyTo({ x, z, dist: 95, yaw, pitch: -0.24 }, 0.1); }); await wide('street');
-if (id === 'winston-park' && only !== 'street') { await p.evaluate(() => { app.setHour(15); app.openInside(0); }); await p.waitForTimeout(9000); await wide('inside'); }
+if (id === 'winston-park' && only !== 'street') { await p.evaluate(() => { app.setHour(15); app.openInside(0, 1); }); await p.waitForTimeout(9000); await wide('inside'); }
 await b.close();
