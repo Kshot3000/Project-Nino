@@ -82,6 +82,14 @@ function markings(d: PlaceData): THREE.BufferGeometry {
     const ux = Math.cos(a), uz = Math.sin(a), cx = x - uz * o, cz = z + ux * o;
     b.face([[cx - ux * 1.4 + uz * 0.27, y, cz - uz * 1.4 - ux * 0.27], [cx + ux * 1.4 + uz * 0.27, y, cz + uz * 1.4 - ux * 0.27], [cx + ux * 1.4 - uz * 0.27, y, cz + uz * 1.4 + ux * 0.27], [cx - ux * 1.4 - uz * 0.27, y, cz - uz * 1.4 + ux * 0.27]], [0, 1, 0], white);
   }
+  // Joints between sidewalk slabs, square to the street, left out wherever another street crosses
+  const n = Math.ceil(d.half * 2), road = new Uint8Array(n * n), grey = rgb('#8f8b82');
+  const tracks = d.lines.filter((l) => l[1] !== 'service' && l[1] !== 'unknown').map((l) => ({ t: new Track(l[2]), walk: ['residential', 'tertiary', 'unclassified'].includes(l[1]) }));
+  for (const { t } of tracks) for (let s = 0; s < t.length; s += 1) { const p = t.sample(s); for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) { const u = Math.floor(p.x + d.half + i), v = Math.floor(p.z + d.half + j); if (u >= 0 && v >= 0 && u < n && v < n && i * i + j * j < 25) road[v * n + u] = 1; } }
+  for (const { t, walk } of tracks) if (walk) for (let s = 1; s < t.length; s += 1.5) for (const o of [-7.1, 7.1]) {
+    const p = t.sample(s), c = Math.cos(p.a), q = -Math.sin(p.a), x = p.x + c * o, z = p.z + q * o, u = Math.floor(x + d.half), v = Math.floor(z + d.half); if (u < 0 || v < 0 || u >= n || v >= n || road[v * n + u]) continue;
+    const fx = -q * 0.012, fz = c * 0.012, Y0 = 0.134; b.face([[x - c * 0.68 - fx, Y0, z - q * 0.68 - fz], [x + c * 0.68 - fx, Y0, z + q * 0.68 - fz], [x + c * 0.68 + fx, Y0, z + q * 0.68 + fz], [x - c * 0.68 + fx, Y0, z - q * 0.68 + fz]], [0, 1, 0], grey);
+  }
   return b.geometry();
 }
 
@@ -113,7 +121,7 @@ export interface Ray { o: THREE.Vector3; d: THREE.Vector3 }
 export class Place {
   readonly group = new THREE.Group(); readonly tracks: { name: string; cls: string; t: Track }[];
   private trees: Trees; private moving: { t: Track; d: number; v: number; dir: 1 | -1 }[] = []; private movers?: THREE.InstancedMesh; private train?: { m: THREE.InstancedMesh; t: Track; d: number };
-  private lampGlow?: THREE.Points; readonly lawn: THREE.Mesh; private own: THREE.Texture[] = [];
+  private lampGlow?: THREE.Points; private pools?: THREE.Mesh; readonly lawn: THREE.Mesh; private own: THREE.Texture[] = [];
 
   constructor(readonly data: PlaceData, private m: Materials, q: Quality, trainStation: boolean) {
     const d = data, g = this.group, r = rng(d.buildings.length); g.position.set(d.x, 0, d.z);
@@ -142,6 +150,8 @@ export class Place {
     if (!glow.empty) g.add(new THREE.Mesh(glow.geometry(), m.glow));
     const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     const halo = textTexture(64, 64, (c) => { const s = c.createRadialGradient(32, 32, 0, 32, 32, 32); s.addColorStop(0, 'rgba(255,214,150,1)'); s.addColorStop(0.25, 'rgba(255,190,110,.35)'); s.addColorStop(1, 'rgba(255,170,80,0)'); c.fillStyle = s; c.fillRect(0, 0, 64, 64); }); this.own.push(halo);
+    const pool = new Batch(1); for (const [x, z, a] of d.lamps) { pool.frame(x + Math.sin(a) * 1.7, z + Math.cos(a) * 1.7, 0); pool.face([[-9, 0.17, 9], [9, 0.17, 9], [9, 0.17, -9], [-9, 0.17, -9]], [0, 1, 0], [1, 1, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]); }
+    if (!pool.empty) { this.pools = new THREE.Mesh(pool.geometry(), new THREE.MeshBasicMaterial({ map: halo, color: '#ffb469', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })); g.add(this.pools); }
     this.lampGlow = new THREE.Points(pg, new THREE.PointsMaterial({ map: halo, size: 9, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })); this.lampGlow.frustumCulled = false; g.add(this.lampGlow);
 
     // Street name blades share one texture, one row per name
@@ -203,6 +213,7 @@ export class Place {
     if (this.movers) this.movers.instanceMatrix.needsUpdate = true;
     if (this.train) { const t = this.train, L = t.t.length + 700; t.d = (t.d + dt * 17) % L; for (let i = 0; i < 6; i++) { const s = t.d - i * 25.8, ok = s > 0 && s < t.t.length, p = t.t.sample(s); t.m.setMatrixAt(i, ok ? mat.makeRotationY(p.a).setPosition(p.x, 0.36, p.z) : mat.makeScale(0, 0, 0)); } t.m.instanceMatrix.needsUpdate = true; }
     if (this.lampGlow) { (this.lampGlow.material as THREE.PointsMaterial).opacity = night * 0.8; this.lampGlow.visible = night > 0.02; }
+    if (this.pools) { (this.pools.material as THREE.MeshBasicMaterial).opacity = night * 0.3; this.pools.visible = night > 0.02; }
   }
 
   /** Which building does this ray hit first? Works on footprints, so it's fast enough for hover. */
@@ -234,6 +245,13 @@ export class Place {
       }
     }
     return [x, z];
+  }
+
+  /** How open the view is from one point to another: metres between the sight line and the nearest crown. */
+  clearance(ax: number, az: number, bx: number, bz: number): number {
+    const ox = this.group.position.x, oz = this.group.position.z, x0 = ax - ox, z0 = az - oz, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1; let best = 20;
+    for (const [x, z, k, s] of this.data.trees) { const t = Math.min(0.92, Math.max(0, ((x - x0) * dx + (z - z0) * dz) / l2)), g = Math.hypot(x0 + dx * t - x, z0 + dz * t - z) - (k === 1 ? 5 : k === 4 ? 2.2 : k === 3 ? 3 : 4) * s; if (g < best) best = g; }
+    return best;
   }
 
   dispose() { this.group.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) o.geometry.dispose(); if (o instanceof THREE.InstancedMesh) o.dispose(); }); this.own.forEach((t) => t.dispose()); this.group.removeFromParent(); }

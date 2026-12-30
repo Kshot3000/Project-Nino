@@ -3,7 +3,7 @@ import { clamp, smooth } from '../util';
 import { shared } from './materials';
 
 const c = (h: string) => new THREE.Color(h);
-const DAY = { top: c('#3a78c9'), low: c('#cfe1ef') }, GOLD = { top: c('#44689f'), low: c('#ffc188') }, NIGHT = { top: c('#070d20'), low: c('#1c2b4a') };
+const DAY = { top: c('#3a78c9'), low: c('#cfe1ef') }, GOLD = { top: c('#4a74b4'), low: c('#ffc694') }, NIGHT = { top: c('#070d20'), low: c('#1c2b4a') };
 
 /** Sky, sun and moon for a given hour. Also makes the reflections that windows and cars pick up. */
 export class Sky {
@@ -42,15 +42,15 @@ export class Sky {
   /** hour runs from 5 to 23; the sun is up from 6 to 20. */
   set(hour: number, winter: boolean) {
     const a = ((hour - 6) / 14) * Math.PI, high = winter ? 0.42 : 0.86, dir = new THREE.Vector3(Math.cos(a), Math.sin(a) * high, 0.42 + 0.2 * Math.sin(a)).normalize(), e = dir.y;
-    const day = smooth(0.02, 0.42, e); this.night = 1 - smooth(-0.16, 0.05, e); shared.uNight.value = this.night;
+    const day = smooth(0.02, 0.55, e); this.night = 1 - smooth(-0.16, 0.05, e); shared.uNight.value = this.night;
     const mix = (k: 'top' | 'low') => GOLD[k].clone().lerp(DAY[k], day).lerp(NIGHT[k], this.night);
     this.mat.uniforms.top!.value = mix('top'); this.mat.uniforms.low!.value = mix('low'); this.horizon.copy(this.mat.uniforms.low!.value as THREE.Color);
-    const up = smooth(-0.05, 0.1, e), col = c('#ff9a55').lerp(c('#fff0dc'), smooth(0.03, 0.4, e));
-    if (up < 0.12) { dir.set(-0.45, 0.72, 0.4).normalize(); this.sun.color.set('#a9c0ff'); this.sun.intensity = 0.5; shared.uSunColor.value.set('#8fa8e8').multiplyScalar(0.12); }
-    else { this.sun.color.copy(col); this.sun.intensity = 4.1 * up; shared.uSunColor.value.copy(col).multiplyScalar(up); }
+    const up = smooth(-0.05, 0.1, e), col = c('#ff9348').lerp(c('#ffedd2'), smooth(0.05, 0.62, e));
+    if (up < 0.12) { dir.set(-0.45, 0.72, 0.4).normalize(); this.sun.color.set('#a9c0ff'); this.sun.intensity = 0.95; shared.uSunColor.value.set('#8fa8e8').multiplyScalar(0.12); }
+    else { this.sun.color.copy(col); this.sun.intensity = 5.2 * up; shared.uSunColor.value.copy(col).multiplyScalar(up); }
     shared.uSun.value.copy(dir);
-    this.fill.color.copy(this.horizon); this.fill.intensity = 0.55 * (1 - this.night) + 0.35;
-    (this.scene.fog as THREE.FogExp2).color.copy(this.horizon); this.stale = 1; this.scene.environmentIntensity = clamp(0.62 + this.night * 0.5, 0, 2);
+    this.fill.color.copy(this.horizon); this.fill.intensity = 0.55 * (1 - this.night) + 0.35 + this.night * 1.9;
+    (this.scene.fog as THREE.FogExp2).color.copy(this.horizon); this.stale = 1; this.scene.environmentIntensity = clamp(0.62 + this.night * 1.1, 0, 2);
   }
 
   /** Follow the point the camera cares about, in whole shadow pixels so edges don't crawl. */

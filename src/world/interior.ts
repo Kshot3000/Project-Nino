@@ -17,7 +17,7 @@ export class Interior {
   readonly walls = { x0: -5.6, x1: 10.6, z0: -3.7, z1: 3.7 };
 
   constructor(seed: number, m: Materials, env: THREE.Texture | null, q: { shadow: number }) {
-    const s = this.scene, r = rng(seed), S = m.surfaces; s.background = new THREE.Color('#dfe9ef'); s.environment = env; s.environmentIntensity = 0.55;
+    const s = this.scene, r = rng(seed), S = m.surfaces; s.background = new THREE.Color('#dfe9ef'); s.environment = env; s.environmentIntensity = 0.3;
     const mat = (color: string, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
     const rep = (t: THREE.Texture, x: number, y: number) => { const c = t.clone(); c.repeat.set(x, y); c.needsUpdate = true; return c; };
     const oak = pick(r, ['#c79f6f', '#a87c4f', '#d3b78e']), wallC = pick(r, ['#efeae0', '#e6e8e3', '#ece4d8']), accent = pick(r, ['#4f6b62', '#8a5a3c', '#3f566b', '#a8763e']), cab = pick(r, ['#f2f0ea', '#41564d', '#dfe0da']);
@@ -47,7 +47,7 @@ export class Interior {
     for (const [a, b, z] of [[x0, x1, z0 + 0.09], [x0, 6, z1 - 0.09]] as const) box(a, 0, z - 0.012, b, 0.13, z + 0.012, white); box(x0 + 0.08, 0, z0, x0 + 0.1, 0.13, z1, white);
 
     // What you see through the windows
-    const yard = textTexture(1024, 384, (c) => { const g = c.createLinearGradient(0, 0, 0, 384); g.addColorStop(0, '#a9cbe6'); g.addColorStop(0.55, '#e8f0ee'); g.addColorStop(0.56, '#8fae62'); g.addColorStop(1, '#6d9444'); c.fillStyle = g; c.fillRect(0, 0, 1024, 384); c.filter = 'blur(3px)'; const k = rng(seed + 5); for (let i = 0; i < 420; i++) { const x = k() * 1024, tree = Math.sin(x * 0.012) * 30; c.fillStyle = `hsl(${85 + k() * 25} ${35 + k() * 15}% ${24 + k() * 22}%)`; c.beginPath(); c.arc(x, 165 + tree + k() * 45, 10 + k() * 22, 0, 7); c.fill(); } });
+    const yard = textTexture(1024, 384, (c) => { const g = c.createLinearGradient(0, 0, 0, 384); g.addColorStop(0, '#a9cbe6'); g.addColorStop(0.55, '#e8f0ee'); g.addColorStop(0.56, '#8fae62'); g.addColorStop(1, '#6d9444'); c.fillStyle = g; c.fillRect(0, 0, 1024, 384); c.filter = 'blur(3px)'; const k = rng(seed + 5); for (let i = 0; i < 420; i++) { const x = k() * 1024, tree = Math.sin(x * 0.012) * 30; c.fillStyle = `hsl(${80 + k() * 25} ${26 + k() * 12}% ${46 + k() * 24}%)`; c.beginPath(); c.arc(x, 165 + tree + k() * 45, 10 + k() * 22, 0, 7); c.fill(); } });
     for (const [z, ry] of [[z0 - 7, 0], [z1 + 7, Math.PI]] as const) { const o = put(new THREE.PlaneGeometry(44, 15), new THREE.MeshBasicMaterial({ map: yard, color: '#ffffff' }), 2, 2.4, z, ry); o.castShadow = false; } put(new THREE.PlaneGeometry(40, 15), new THREE.MeshBasicMaterial({ map: yard }), x1 + 7, 2.4, 0, -Math.PI / 2).castShadow = false;
 
     // Curtains
@@ -101,7 +101,7 @@ export class Interior {
     soft(1.6, 0.8, 0.45, wood, 8.3, 0.42, z1 - 0.34, 0, 0.02); for (const x of [7.9, 8.7]) for (const y of [0.22, 0.46, 0.7]) box(x - 0.37, y - 0.1, z1 - 0.585, x + 0.37, y + 0.1, z1 - 0.57, white);
 
     const sun = new THREE.DirectionalLight('#fff0d6', 5.5); sun.position.set(-5.5, 6.2, -10); sun.target.position.set(1.6, 0, 0); sun.castShadow = true; sun.shadow.mapSize.set(q.shadow, q.shadow); const c = sun.shadow.camera; c.left = -10; c.right = 10; c.top = 8; c.bottom = -8; c.near = 1; c.far = 30; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02; sun.shadow.radius = 3;
-    s.add(sun, sun.target, new THREE.HemisphereLight('#f3f6fa', '#b99f7e', 1.55)); for (const [x, z] of [[-3.1, -2.6], [2.8, 2.6], [8.3, -2.6]] as const) { const l = new THREE.PointLight('#eaf2ff', 3.4, 9, 1.8); l.position.set(x, 1.9, z); s.add(l); }
+    s.add(sun, sun.target, new THREE.HemisphereLight('#fff8ee', '#d3b894', 2.5)); for (const [x, z] of [[-3.1, -2.6], [2.8, 2.6], [8.3, -2.6]] as const) { const l = new THREE.PointLight('#fff4e4', 4.5, 10, 1.7); l.position.set(x, 1.9, z); s.add(l); }
   }
 
   clampTo(x: number, z: number): [number, number] { return [Math.min(this.walls.x1 - 0.5, Math.max(this.walls.x0 + 0.7, x)), Math.min(this.walls.z1 - 0.4, Math.max(this.walls.z0 + 0.9, z))]; }

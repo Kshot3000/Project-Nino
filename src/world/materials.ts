@@ -68,7 +68,7 @@ export interface Materials {
   drive: THREE.MeshStandardMaterial; lawn: THREE.MeshStandardMaterial; pitch: THREE.MeshStandardMaterial; water: THREE.MeshStandardMaterial;
   ballast: THREE.MeshStandardMaterial; paint: THREE.MeshStandardMaterial; bark: THREE.MeshStandardMaterial; metal: THREE.MeshStandardMaterial;
   leaf: Record<'broad' | 'needle' | 'small', THREE.MeshStandardMaterial>; car: THREE.MeshStandardMaterial;
-  model: THREE.MeshStandardMaterial; surfaces: Surfaces;
+  model: THREE.MeshStandardMaterial; region: THREE.MeshStandardMaterial; surfaces: Surfaces;
 }
 
 export function makeMaterials(): Materials {
@@ -98,7 +98,7 @@ export function makeMaterials(): Materials {
         // The normals describe the round crown, not the flat card, so don't flip them on the back.
         .replace('#include <normal_fragment_begin>', 'float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')
         .replace('#include <emissivemap_fragment>', `{ vec3 V=normalize(vWP-cameraPosition); float b=pow(max(0.,dot(V,uSun)),3.);
-          totalEmissiveRadiance+=diffuseColor.rgb*uSunColor*(b*.55+.07); }`);
+          totalEmissiveRadiance+=diffuseColor.rgb*uSunColor*(b*.6+.16); }`);
     }, 0.75);
   };
 
@@ -115,7 +115,7 @@ export function makeMaterials(): Materials {
     road: patch(std({ map: s.asphalt.map, normalMap: s.asphalt.normalMap, normalScale: n(0.5), color: 0xb9babd }), 'road', ground(0.32), 0.35),
     walk: patch(std({ map: s.concrete.map, normalMap: s.concrete.normalMap, normalScale: n(0.6), color: 0xe8e4da }), 'road', ground(0.2), 0.7),
     drive: patch(std({ map: s.asphalt.map, normalMap: s.asphalt.normalMap, normalScale: n(0.4), color: 0xe9e4da }), 'road', ground(0.34), 0.6),
-    lawn: patch(std({ map: s.grass.map, normalMap: s.grass.normalMap, normalScale: n(0.8), color: 0xffffff, roughness: 1 }), 'lawn', ground(0.42,
+    lawn: patch(std({ map: s.grass.map, normalMap: s.grass.normalMap, normalScale: n(0.8), color: new THREE.Color(1.55, 1.5, 1.35), roughness: 1 }), 'lawn', ground(0.42,
       'float st=smoothstep(-.25,.25,sin(vWP.x*3.4+sin(vWP.z*.03)*2.)); diffuseColor.rgb*=mix(.95,1.06,st); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.22,1.06,.8),smoothstep(.55,.8,a)*.6);')),
     pitch: patch(std({ map: s.grass.map, color: 0xd6c39a, roughness: 1 }), 'lawn2', ground(0.3)),
     water: patch(std({ color: 0x2b5a66, roughness: 0.08, metalness: 0.2, envMapIntensity: 1.4 }), 'water', (sh) => {
@@ -129,6 +129,9 @@ export function makeMaterials(): Materials {
     bark: patch(std({ vertexColors: true, roughness: 1 }), 'trim'),
     metal: patch(std({ vertexColors: true, roughness: 0.35, metalness: 0.7 }), 'trim'),
     car: patch(std({ vertexColors: true, roughness: 0.28, metalness: 0.35, envMapIntensity: 1.3 }), 'car', undefined, 0.8),
+    region: patch(std({ roughness: 1, depthTest: false, depthWrite: false }), 'region', (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=.86+.2*vn(vWP.xz*.0016)+.12*vn(vWP.xz*.009);');
+    }),
     model: patch(std({ vertexColors: true, roughness: 0.85 }), 'model'),
     leaf: { broad: leafMat('broad'), needle: leafMat('needle'), small: leafMat('small') },
   };

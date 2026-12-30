@@ -61,11 +61,11 @@ export function makeSurfaces() {
       return grey(gap ? 0 : 0.5 + fy * -0.3 + id * 0.35 + n * 0.25, (gap ? 0.42 : 0.7 + id * 0.24) + n * 0.12 - 0.06);
     }),
     asphalt: surface(512, 1.1, (u, v) => {
-      const s = noise(u, v, 220), p = fbm(u, v, 4), crack = Math.abs(fbm(u, v, 5, 3) - 0.5) < 0.006 ? 0.16 : 0, b = 0.4 + s * 0.13 + p * 0.12 - crack;
-      return [s - crack * 5, b, b, b * 1.02];
+      const s = noise(u, v, 220), p = fbm(u, v, 4), crack = Math.abs(fbm(u, v, 5, 3) - 0.5) < 0.0022 ? 0.07 : 0, b = 0.4 + s * 0.13 + p * 0.12 - crack;
+      return [s - crack * 3, b, b, b * 1.02];
     }),
     concrete: surface(512, 1.2, (u, v) => {
-      const j = Math.min((u * 2) % 1, 1 - ((u * 2) % 1), (v * 2) % 1, 1 - ((v * 2) % 1)) < 0.012, s = noise(u, v, 180), b = 0.74 + s * 0.07 + fbm(u, v, 5) * 0.14 - (j ? 0.26 : 0);
+      const j = false, s = noise(u, v, 180), b = 0.74 + s * 0.07 + fbm(u, v, 5) * 0.14 - (j ? 0.26 : 0);
       return [j ? 0 : 0.6 + s * 0.2, b, b * 0.98, b * 0.94];
     }),
     grass: surface(512, 2.4, (u, v) => {

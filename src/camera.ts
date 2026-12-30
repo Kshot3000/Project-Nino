@@ -65,7 +65,7 @@ export class Rig {
   private travel(to: Pose, time: number, land: () => void): Promise<void> {
     const from = this.pose(); while (to.yaw - from.yaw > Math.PI) from.yaw += 2 * Math.PI; while (to.yaw - from.yaw < -Math.PI) from.yaw -= 2 * Math.PI;
     this.walkTo = undefined; this.vel = { x: 0, z: 0, yaw: 0, pitch: 0, zoom: 0 }; const flat = Math.hypot(to.x - from.x, to.z - from.z), lift = Math.max(0, Math.min(flat * 0.22, 900) - Math.max(from.y, to.y) * 0.5);
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) time = 0.01;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || location.search.includes('test')) time = 0.01;
     this.flight?.done(); return new Promise((done) => { this.flight = { from, to, t: 0, time, lift, done: () => { land(); done(); } }; });
   }
   get flying() { return !!this.flight; }

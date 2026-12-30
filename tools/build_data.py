@@ -590,7 +590,7 @@ def build_region(layers):
                    "z": round(towns[n].representative_point().y), "homes": int((a[:, 6] == t).sum())} for t, n in enumerate(names)],
         "places": [{**{k: v for k, v in c.items() if k in ("id", "name", "town", "blurb")},
                     "x": round((c["center"][0] - LON0) * KX), "z": round((LAT0 - c["center"][1]) * KZ), "half": c.get("half", 560)} for c in CFG["places"]],
-        "lines": lines, "green": flat(green.difference(water), 4, 1500), "water": flat(water, 3, 800),
+        "lines": lines, "green": flat(green.difference(water).intersection(area), 4, 1500), "water": flat(water.intersection(area), 3, 800),
         "origin": [round(x0, 2), round(z0, 2)], "span": round(float(span), 2), "count": len(rec), "buildings": blob,
     }
     path = OUT / "region.json"

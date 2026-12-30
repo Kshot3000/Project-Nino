@@ -15,25 +15,25 @@ export class Region {
   constructor(readonly data: RegionData, m: Materials, private q: Quality) {
     // Flat layers draw in order with no depth test, so they never flicker from far away.
     const layer = (g: THREE.BufferGeometry, color: string, order: number) => {
-      const mat = m.paint.clone(); mat.onBeforeCompile = m.walk.onBeforeCompile; mat.customProgramCacheKey = () => 'region'; mat.vertexColors = false; mat.color.set(color); mat.roughness = 1; mat.depthTest = false; mat.depthWrite = false; mat.polygonOffset = false;
+      const mat = m.region.clone(); mat.onBeforeCompile = m.region.onBeforeCompile; mat.customProgramCacheKey = m.region.customProgramCacheKey; mat.color.set(color);
       const x = new THREE.Mesh(g, mat); x.renderOrder = order; x.receiveShadow = true; x.frustumCulled = false; x.position.y = -0.3; this.group.add(x); return x;
     };
-    layer(new THREE.CircleGeometry(24000, 48).rotateX(-Math.PI / 2), '#8d9c6a', -60);
-    data.towns.forEach((t, i) => layer(shapes(t.shape), ['#7b9850', '#86a05a', '#7f9b55', '#89a15c'][i]!, -59));
-    layer(shapes(data.green), '#5f8a3c', -58); layer(shapes(data.water), '#3f7488', -57);
+    layer(new THREE.CircleGeometry(24000, 48).rotateX(-Math.PI / 2), '#aab08a', -60);
+    data.towns.forEach((t, i) => layer(shapes(t.shape), ['#7fa04c', '#9aa957', '#6f9a50', '#8ea650'][i]!, -59));
+    layer(shapes(data.green), '#6f9c45', -58); layer(shapes(data.water), '#4b8fae', -57);
     const colors: Record<string, string> = { residential: '#9b9c98', tertiary: '#8d8e8c', secondary: '#838583', primary: '#7b7d7c', motorway: '#76797a', rail: '#6c625a' };
     ['residential', 'tertiary', 'secondary', 'primary', 'motorway', 'rail'].forEach((c, i) => { if (data.lines[c]) layer(ribbons(data.lines[c]!, WIDTH[c]!), colors[c]!, -56 + i); });
-    layer(outline(data.towns.map((t) => t.shape), 16), '#f7f3e6', -49);
+    layer(outline(data.towns.map((t) => t.shape), 26), '#ffffff', -49);
 
     const raw = atob(data.buildings), bytes = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
     const u = new Uint16Array(bytes.buffer), k = data.span / 65535;
-    for (let i = 0; i < data.count; i++) { const o = i * 6; this.b.push({ x: data.origin[0] + u[o]! * k, z: data.origin[1] + u[o + 1]! * k, w: u[o + 2]! / 10, l: u[o + 3]! / 10, a: (u[o + 4]! / 65535) * Math.PI, h: Math.floor(u[o + 5]! / 10) / 100 }); }
+    for (let i = 0; i < data.count; i++) { const o = i * 6; this.b.push({ x: data.origin[0] + u[o]! * k, z: data.origin[1] + u[o + 1]! * k, w: Math.max(3, u[o + 2]! / 10), l: Math.max(3, u[o + 3]! / 10), a: (u[o + 4]! / 65535) * Math.PI, h: Math.max(3, Math.floor(u[o + 5]! / 10) / 100) }); }
 
     this.homes = new THREE.InstancedMesh(gable(), m.model, data.count); this.big = new THREE.InstancedMesh(block(), m.model, data.count);
     const tm = m.model.clone(); tm.onBeforeCompile = m.model.onBeforeCompile; tm.customProgramCacheKey = m.model.customProgramCacheKey;
-    this.trees = new THREE.InstancedMesh(farTreeGeometry(), tm, q.mobile ? 16000 : 60000);
+    this.trees = new THREE.InstancedMesh(farTreeGeometry(), tm, q.mobile ? 14000 : 42000);
     for (const x of [this.homes, this.big, this.trees]) { x.frustumCulled = false; x.castShadow = x.receiveShadow = true; this.group.add(x); }
-    this.trees.castShadow = !q.mobile;
+    this.trees.castShadow = false;
     this.clear(null, 'summer');
   }
 
@@ -41,14 +41,16 @@ export class Region {
   clear(p: PlaceData | null, season: Season) {
     const r = rng(11), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
     const inPlace = (x: number, z: number, pad = 0) => p && Math.abs(x - p.x) < p.half + pad && Math.abs(z - p.z) < p.half + pad;
-    const roofs = ['#d9d2c6', '#cfc3b2', '#c2beb8', '#e2dbcf', '#cbb7a5']; let a = 0, b = 0, t = 0; const max = this.trees.instanceMatrix.count, every = this.b.length / max;
+    const roofs = ['#fff6e8', '#f3e2cc', '#e8e4de', '#ffffff', '#efd6bf']; let a = 0, b = 0, t = 0; const max = this.trees.instanceMatrix.count, every = this.b.length / max;
     const leaf = season === 'summer' ? ['#5b8535', '#4d7630', '#6b9340', '#41682f'] : season === 'fall' ? ['#c8702c', '#d9a036', '#a4502b', '#7a8a3a'] : ['#7d7468', '#867c70', '#4a6350', '#736a60'];
+    // From high up, real sizes shrink to specks, so the four-town view draws buildings larger and taller, like an architect's model.
+    const wide = p ? 1 : 1.3, tall = p ? 1 : 2.4;
     this.b.forEach((h, i) => {
       const plan = r(), rx = r(), rz = r(), rs = r(), rc = r();
       if (!inPlace(h.x, h.z)) {
         q.setFromAxisAngle(up, -h.a); const small = h.w * h.l < 520;
         // Boxes run along local x; ridge follows the longer side.
-        if (h.w >= h.l) s.set(h.w, h.h, h.l); else { q.setFromAxisAngle(up, -h.a - Math.PI / 2); s.set(h.l, h.h, h.w); }
+        if (h.w >= h.l) s.set(h.w * wide, h.h * tall, h.l * wide); else { q.setFromAxisAngle(up, -h.a - Math.PI / 2); s.set(h.l * wide, h.h * tall, h.w * wide); }
         m.compose(pos.set(h.x, -0.3, h.z), q, s); c.set(roofs[Math.floor(rc * 5)]!);
         if (small) { this.homes.setMatrixAt(a, m); this.homes.setColorAt(a++, c); } else { this.big.setMatrixAt(b, m); this.big.setColorAt(b++, c); }
       }

@@ -18,8 +18,11 @@ const KINDS: Kind[] = [
 function crown(k: Kind, count: number, scale: number, seed: number): THREE.BufferGeometry {
   const r = rng(seed), pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [];
   const v = new THREE.Vector3(), n = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), cy = (k.base + k.h) / 2, ry = (k.h - k.base) / 2;
-  // Lumps make the outline read as boughs instead of a ball.
-  const lumps = Array.from({ length: 9 }, () => new THREE.Vector3(r() * 2 - 1, r() * 1.7 - 0.7, r() * 2 - 1).normalize());
+  // Leaves gather in boughs around the crown, which leaves gaps and an uneven outline like a real tree.
+  const small = k.h < 2, boughs = Array.from({ length: small ? 5 : 15 }, (_, i) => {
+    const y = 1 - (2 * (i + 0.5)) / (small ? 5 : 15), th = i * 2.4 + r() * 0.7, w = Math.sqrt(1 - y * y), d = 0.5 + r() * 0.24;
+    return { c: new THREE.Vector3(Math.cos(th) * w * d * k.r, cy + y * ry * (y < 0 ? 0.55 : 0.68), Math.sin(th) * w * d * k.r), s: k.r * (0.36 + r() * 0.2) };
+  });
   for (let i = 0; i < count; i++) {
     let size = k.card * scale * (0.75 + r() * 0.5), shade: number;
     if (k.leaf === 'needle') {
@@ -28,11 +31,11 @@ function crown(k: Kind, count: number, scale: number, seed: number): THREE.Buffe
       a.set(-Math.sin(th), 0, Math.cos(th)); b.set(Math.cos(th) * 0.75, -0.62, Math.sin(th) * 0.75).multiplyScalar(-1); size *= 0.5 + t * 0.6; shade = 0.45 + 0.55 * (rad / (k.r * t + 0.01));
     } else {
       v.set(r() * 2 - 1, r() * 2 - 1, r() * 2 - 1); if (v.lengthSq() > 1 || v.lengthSq() < 0.02) { i--; continue; }
-      const d = Math.pow(v.length(), 0.45); v.normalize(); let bump = 0; for (const l of lumps) bump = Math.max(bump, v.dot(l));
-      const R = d * (0.72 + 0.3 * Math.pow(bump, 4)); n.copy(v); n.y += 0.25; n.normalize();
-      const flat = v.y < 0 ? 0.8 : 1; v.set(v.x * k.r * R, cy + v.y * ry * R * flat, v.z * k.r * R);
+      const g = boughs[i % boughs.length]!, d = Math.pow(v.length(), 0.5); v.normalize(); n.copy(v);
+      v.set(g.c.x + v.x * g.s * d * 1.15, g.c.y + v.y * g.s * d * 0.8, g.c.z + v.z * g.s * d * 1.15);
+      const out = Math.min(1, Math.hypot(v.x / k.r, (v.y - cy) / ry, v.z / k.r)); n.multiplyScalar(0.8).add(a.set(v.x / k.r, (v.y - cy) / ry + 0.35, v.z / k.r)).normalize();
       a.set(r() - 0.5, r() - 0.5, r() - 0.5).normalize(); b.copy(n).cross(a).normalize(); a.copy(b).cross(n).lerp(new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5), 0.5).normalize();
-      shade = (0.42 + 0.58 * Math.pow(d, 3)) * (0.8 + 0.2 * (v.y / k.h));
+      shade = (0.34 + 0.66 * Math.pow(out, 1.6)) * (0.62 + 0.38 * d * d) * (0.78 + 0.22 * (v.y / k.h));
     }
     const at = pos.length / 3, tone = shade * (0.9 + r() * 0.2);
     for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
@@ -56,7 +59,7 @@ function wood(k: Kind, depth: number, seed: number): THREE.BufferGeometry {
     const q = p.clone().addScaledVector(d, len), sides = lv === 0 ? 7 : lv === 1 ? 4 : 3, x = new THREE.Vector3(d.y, -d.x, 0.01).normalize(), z = d.clone().cross(x), at = pos.length / 3, tip = rad * (lv === 0 ? 0.6 : 0.4);
     for (let e = 0; e < 2; e++) for (let i = 0; i < sides; i++) {
       const t = (i / sides) * 6.283, nx = x.x * Math.cos(t) + z.x * Math.sin(t), ny = x.y * Math.cos(t) + z.y * Math.sin(t), nz = x.z * Math.cos(t) + z.z * Math.sin(t), c = e ? q : p, w = e ? tip : lv === 0 ? rad * 1.25 : rad;
-      pos.push(c.x + nx * w, c.y + ny * w, c.z + nz * w); nor.push(nx, ny, nz); uv.push(i / sides, e); const s = 0.13 + r() * 0.05; col.push(s * 1.15, s, s * 0.82);
+      pos.push(c.x + nx * w, c.y + ny * w, c.z + nz * w); nor.push(nx, ny, nz); uv.push(i / sides, e); const s = 0.24 + r() * 0.08; col.push(s * 1.15, s, s * 0.82);
     }
     for (let i = 0; i < sides; i++) { const j = (i + 1) % sides; idx.push(at + i, at + sides + i, at + j, at + j, at + sides + i, at + sides + j); }
     if (lv >= depth) return;
@@ -117,7 +120,7 @@ export class Trees {
       if (i === 5 && !shrubs) { set.near.count = set.far.count = 0; return; }
       for (const t of this.items[i]!) {
         const near = Math.hypot(t.x - cam.x, t.z - cam.z, cam.y) < (i === 5 ? R * 0.55 : R);
-        c.set(t.flower && this.season === 'summer' ? FLOWER[t.flower - 1]! : tints[t.tint]!);
+        c.set(t.flower && this.season === 'summer' ? FLOWER[t.flower - 1]! : tints[t.tint]!).multiplyScalar(i === 3 ? 1.5 : 1.75);
         if (near) { set.near.setMatrixAt(a, t.m); set.near.setColorAt(a, c); set.woodNear?.setMatrixAt(a, t.m); a++; }
         else { set.far.setMatrixAt(b, t.m); set.far.setColorAt(b, c); set.woodFar?.setMatrixAt(b, t.m); b++; }
       }
@@ -130,7 +133,7 @@ export class Trees {
 
 /** Rough trees for the land around the loaded neighborhood and for the view of the towns from above. */
 export function farTreeGeometry(): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(1, 1), p = g.getAttribute('position'), r = rng(5), n = p.count, col = new Float32Array(n * 3), seen = new Map<string, number>();
+  const g = new THREE.IcosahedronGeometry(1, 0), p = g.getAttribute('position'), r = rng(5), n = p.count, col = new Float32Array(n * 3), seen = new Map<string, number>();
   for (let i = 0; i < n; i++) {
     const key = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => v.toFixed(2)).join(); let k = seen.get(key); if (!k) seen.set(key, (k = 0.8 + r() * 0.4));
     const y = p.getY(i); p.setXYZ(i, p.getX(i) * k, y * k * 0.95 + 1.1, p.getZ(i) * k); col.fill(0.55 + 0.45 * (y * 0.5 + 0.5), i * 3, i * 3 + 3);

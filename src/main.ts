@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { N8AOPass } from 'n8ao';
@@ -26,6 +27,9 @@ function h(tag: string, props: Record<string, unknown> = {}, ...kids: (Node | st
   e.append(...kids.filter((x): x is Node | string => x !== null)); return e;
 }
 
+/** One broken pixel would spread over the whole picture in the glow pass, so drop those first. */
+const CLEAN = { uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'uniform sampler2D tDiffuse;varying vec2 u;void main(){vec3 c=texture2D(tDiffuse,u).rgb;bvec3 ok=lessThan(abs(c),vec3(1e4));gl_FragColor=vec4(ok.x&&ok.y&&ok.z?clamp(c,0.,40.):vec3(0.),1.);}' };
+
 async function getJSON<T>(path: string, progress?: (f: number) => void, size = 1e6): Promise<T> {
   const r = await fetch(path); if (!r.ok) throw new Error(`${path}: ${r.status}`); if (!r.body || !progress) return r.json() as Promise<T>;
   const rd = r.body.getReader(), parts: Uint8Array<ArrayBuffer>[] = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; progress(Math.min(0.98, n / size)); }
@@ -47,10 +51,16 @@ async function start() {
   if (quality.ao) {
     composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }));
     ao = new N8AOPass(scene, rig.cam, 4, 4); Object.assign(ao.configuration, { aoRadius: 1.6, distanceFalloff: 1, intensity: 2.4, halfRes: true, depthAwareUpsampling: true, gammaCorrection: false }); ao.setQualityMode('Medium');
-    composer.addPass(ao); composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.5, 1.1)); composer.addPass(new OutputPass()); composer.addPass(new SMAAPass());
+    composer.addPass(ao); composer.addPass(new ShaderPass(CLEAN)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.5, 1.1)); composer.addPass(new OutputPass()); composer.addPass(new SMAAPass());
   }
   const resize = () => { const w = innerWidth, hh = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, hh, false); composer?.setPixelRatio(ratio); composer?.setSize(w, hh); rig.cam.aspect = w / hh; rig.cam.updateProjectionMatrix(); sheet(); };
   const sheet = () => document.documentElement.style.setProperty('--sheet', innerWidth <= 820 && panel.childElementCount ? `${panel.offsetHeight}px` : '0px');
+  // The panel covers part of the picture, so aim the camera at the middle of what's left.
+  let sx = 0, sy = 0; const shiftView = () => {
+    const wide = innerWidth > 820, open = panel.childElementCount > 0, tx = wide && open ? -182 : 0, ty = !wide && open ? panel.offsetHeight / 2 - 30 : 0; if (Math.abs(sx - tx) + Math.abs(sy - ty) < 0.3) return;
+    sx += (tx - sx) * 0.12; sy += (ty - sy) * 0.12; rig.cam.setViewOffset(innerWidth, innerHeight, sx, sy, innerWidth, innerHeight);
+  };
+  addEventListener('resize', () => { rig.cam.setViewOffset(innerWidth, innerHeight, sx, sy, innerWidth, innerHeight); });
   addEventListener('resize', resize); new ResizeObserver(sheet).observe(panel);
 
   // State
@@ -63,17 +73,17 @@ async function start() {
   const setPins = (list: Pin[]) => { labels.replaceChildren(...list.map((p) => p.el)); pins = list; };
   const pin = (cls: string, text: string, x: number, y: number, z: number, far: number, click?: () => void): Pin => ({ el: h(click ? 'button' : 'div', { class: `pin ${cls}`, ...(click ? { onclick: click } : {}) }, h('i', {}, text)), p: new THREE.Vector3(x, y, z), far });
   const v = new THREE.Vector3();
-  const movePins = () => { const w = innerWidth, hh = innerHeight; for (const p of pins) { v.copy(p.p); const d = v.distanceTo(rig.cam.position); v.project(rig.cam); const on = !inside && v.z < 1 && Math.abs(v.x) < 1.15 && Math.abs(v.y) < 1.15 && d < p.far && !(p.near && d < p.near); p.el.style.opacity = on ? '1' : '0'; p.el.style.visibility = on ? 'visible' : 'hidden'; if (on) { p.el.style.transform = `translate(${((v.x * 0.5 + 0.5) * w).toFixed(1)}px,${((-v.y * 0.5 + 0.5) * hh).toFixed(1)}px)`; p.el.style.zIndex = String(10000 - Math.min(9999, Math.round(d))); } } };
+  const movePins = () => { const w = innerWidth, hh = innerHeight; for (const p of pins) { v.copy(p.p); const d = v.distanceTo(rig.cam.position); v.project(rig.cam); const on = !inside && v.z < 1 && Math.abs(v.x) < 1.15 && Math.abs(v.y) < 1.15 && d < (rig.cam.position.y < 12 ? Math.min(p.far, 210) : p.far) && !(p.near && d < p.near); p.el.style.opacity = on ? '1' : '0'; p.el.style.visibility = on ? 'visible' : 'hidden'; if (on) { p.el.style.transform = `translate(${((v.x * 0.5 + 0.5) * w).toFixed(1)}px,${((-v.y * 0.5 + 0.5) * hh).toFixed(1)}px)`; p.el.style.zIndex = String(10000 - Math.min(9999, Math.round(d))); } } };
 
   let toastTimer = 0; const toast = (t: string) => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => ($('toast').hidden = true), 4200); };
   const show = (strip: boolean, ...kids: (Node | string | null)[]) => { panel.replaceChildren(...kids.filter((x): x is Node | string => x !== null)); panel.classList.toggle('strip', strip); panel.scrollTop = 0; sheet(); };
-  const crumbs = (town?: string, spot?: string) => { const sep = () => h('span', {}, '›'); $('crumbs').replaceChildren(town ? h('button', { onclick: () => goRegion() }, 'Four towns') : h('b', {}, 'Four towns, Illinois'), ...(town ? [sep(), spot ? h('button', { onclick: () => goTown(town) }, town) : h('b', {}, town)] : []), ...(spot ? [sep(), h('b', {}, spot)] : [])); };
-  const setHash = (id: string) => { if (location.hash.slice(1) !== id) history.replaceState(null, '', id ? `#${id}` : location.pathname + location.search); };
+  const crumbs = (town?: string, spot?: string) => { const sep = () => h('span', {}, '›'); $('crumbs').replaceChildren(town ? h('button', { onclick: () => goRegion() }, 'Towns') : h('b', {}, 'Four towns, Illinois'), ...(town ? [sep(), spot ? h('button', { onclick: () => goTown(town) }, town) : h('b', {}, town)] : []), ...(spot ? [sep(), h('b', {}, spot)] : [])); };
+  const setHash = (id: string) => { if (location.hash.slice(1) === id) return; try { history.replaceState(null, '', id ? `#${id}` : location.pathname + location.search); } catch { /* some embeds don't allow it */ } };
   const hint = (t: string) => ($('hint').textContent = t);
 
   const setMode = (m: Mode) => {
     document.querySelectorAll<HTMLButtonElement>('#modes button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === m))); $('go').hidden = !(mobile && (m === 'walk' || m === 'inside')); $('street').hidden = m !== 'walk' && m !== 'drive';
-    if (m !== 'drive') drive = null;
+    if (m !== 'drive') drive = null; $('street').textContent = '';
     hint(m === 'fly' ? 'Drag to move, scroll to zoom, right-drag to turn' : m === 'walk' ? 'Drag to look, click the ground to walk there, or use W A S D' : m === 'drive' ? 'Drag to look around' : 'Drag to look around');
   };
   const town = (n: string) => info.towns.find((t) => t.name === n)!;
@@ -82,10 +92,10 @@ async function start() {
   const fit = () => (innerWidth < 820 ? 1.75 : 1);
 
   function goRegion(time = 2.4) {
-    leavePlace(); crumbs(); setHash(''); rig.bounds = { x: 0, z: 0, half: 9000, min: 700, max: 26000 };
+    leavePlace(); crumbs(); setHash(''); rig.bounds = { x: 0, z: 0, half: 9000, min: 700, max: 30000 };
     setPins(info.towns.map((t) => pin('town', t.name, t.x, 60, t.z, 1e6, () => goTown(t.name))));
     show(false, h('h2', {}, 'Pick a town'), h('div', { class: 'rows' }, ...info.towns.map((t) => h('button', { onclick: () => goTown(t.name) }, h('b', {}, t.name), h('span', {}, `${t.homes.toLocaleString('en-US')} buildings, ${spots(t.name).length === 1 ? '1 neighborhood' : `${spots(t.name).length} neighborhoods`} to walk`)))));
-    return rig.flyTo({ x: 300, z: 1500 * fit(), dist: 14500 * fit(), yaw: 0, pitch: -0.86 }, time);
+    return rig.flyTo({ x: 200, z: innerWidth < 820 ? 1200 : 1500, dist: innerWidth < 820 ? 27000 : 12600, yaw: 0.12, pitch: -0.68 }, time);
   }
   function goTown(name: string, time = 2.4) {
     leavePlace(); const t = town(name), s = spots(name); crumbs(name); setHash(name.toLowerCase().replace(/ /g, '-')); rig.bounds = { x: t.x, z: t.z, half: 5000, min: 350, max: 16000 };
@@ -109,12 +119,17 @@ async function start() {
   const world = (b: Building, u: number, w: number): [number, number] => { const c = Math.cos(b.r), s = Math.sin(b.r); return [place!.data.x + b.x + u * c + w * s, place!.data.z + b.z - u * s + w * c]; };
   const front = (b: Building) => (b.w ? Math.max(...b.w.map((r) => r[3])) : 10);
 
+  /** Of a few places to stand, the one where trees hide the least of the house. */
+  const bestSpot = (p: Place, b: Building, tx: number, tz: number, outs: number[], sides: number[]): [number, number] => {
+    let best: [number, number] = [tx, tz], score = -1e9; const f = front(b); for (const o of outs) for (const u of sides) { const s = world(b, u, f + o), v = Math.min(1.5, p.clearance(s[0], s[1], tx, tz)) - Math.abs(u) * 0.02 - outs.indexOf(o) * 0.12; if (v > score) { score = v; best = s; } } return best;
+  };
+
   /** Take a small picture of each home for its card, from the street in front of it. */
   function photograph(p: Place) {
     const cam = new THREE.PerspectiveCamera(40, 16 / 9, 0.5, 3000), W = mobile ? 380 : 640, H = Math.round((W * 9) / 16), size = renderer.getSize(new THREE.Vector2()); shots = [];
     scene.updateMatrixWorld(); sky.refresh(); renderer.setPixelRatio(1); renderer.setSize(W, H, false);
     for (const l of p.data.listings) {
-      const b = p.data.buildings[l.b]!, f = front(b), [x, z] = world(b, 7.5, f + 17), [tx, tz] = world(b, 0, f - 3); cam.position.set(x, 4.6, z); cam.lookAt(tx, 2.5, tz); cam.updateMatrixWorld(); p.update(0, cam.position, sky.night); sky.follow(new THREE.Vector3(tx, 0, tz), 45); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam);
+      const b = p.data.buildings[l.b]!, f = front(b), [tx, tz] = world(b, 0, f - 3), [x, z] = bestSpot(p, b, tx, tz, [15, 18, 12], [6, -6, 9, -9, 2, -2, 12, -12]); cam.position.set(x, 3.4, z); cam.lookAt(tx, 2.5, tz); cam.updateMatrixWorld(); p.update(0, cam.position, sky.night); sky.follow(new THREE.Vector3(tx, 0, tz), 45); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam);
       const c = h('canvas', { width: W, height: H, role: 'img', 'aria-label': `3D view of the home on ${l.street}` }) as HTMLCanvasElement; c.getContext('2d')!.drawImage(canvas, 0, 0, W, H); shots.push(c);
     }
     renderer.setPixelRatio(ratio); renderer.setSize(size.x, size.y, false); shadowDirty = 3;
@@ -140,7 +155,10 @@ async function start() {
       h('h3', {}, 'Close by, in a straight line'), nearList(l), h('p', { class: 'note' }, 'The price, rooms and size are invented for this demo. This home is not for sale.'));
     circle(b);
   }
-  const circle = (b: Building) => { const [x, z] = world(b, 0, 2); void rig.flyTo({ x, z: z + (innerWidth < 820 ? 9 : 0), dist: innerWidth < 820 ? 62 : 48, yaw: b.r + 0.5, pitch: -0.36 }, 2); };
+  const circle = (b: Building) => {
+    const [x, z] = world(b, 0, 2), dist = innerWidth < 820 ? 62 : 46; let yaw = b.r + 0.5, top = -1e9; for (const d of [0.5, -0.5, 0.25, -0.25, 0.75, -0.75, 0, 1, -1]) { const a = b.r + d, v = Math.min(2, place!.clearance(x + Math.sin(a) * dist * 0.8, z + Math.cos(a) * dist * 0.8, x, z)) - Math.abs(Math.abs(d) - 0.5) * 0.8; if (v > top) { top = v; yaw = a; } }
+    void rig.flyTo({ x, z, dist, yaw, pitch: -0.42 }, 2);
+  };
   function stand(b: Building) { const f = front(b), [x, z] = world(b, 2, f + 13), [px, pz] = rig.collide ? rig.collide(x, z) : [x, z]; setMode('walk'); void rig.walkAt(px, pz, b.r + 0.12, 0.06, 1.8); }
   function openHouse(i: number) {
     if (!place) return; const li = place.data.listings.findIndex((l) => l.b === i); if (li >= 0) return openListing(li);
@@ -152,7 +170,7 @@ async function start() {
 
   async function openInside(i: number) {
     if (!place) return; $('fade').classList.add('on'); await new Promise((r) => setTimeout(r, 480)); if (!place) { $('fade').classList.remove('on'); return; }
-    inside = new Interior(place.data.listings[i]!.b * 31 + place.data.id.length, mats, scene.environment, quality); if (ao) { ao.scene = inside.scene; ao.configuration.aoRadius = 0.6; } renderer.toneMappingExposure = 0.62; shadowDirty = 4;
+    inside = new Interior(place.data.listings[i]!.b * 31 + place.data.id.length, mats, scene.environment, quality); if (ao) { ao.scene = inside.scene; ao.configuration.aoRadius = 0.6; } renderer.toneMappingExposure = 0.95; shadowDirty = 4;
     rig.mode = 'inside'; room(0); setMode('inside'); $('modes').hidden = true; $('rooms').hidden = false; $('rooms').replaceChildren(...inside.stops.map((s, k) => h('button', { 'data-k': k, onclick: () => room(k), 'aria-pressed': k === 0 ? 'true' : 'false' }, s.name)));
     const l = listing ?? place.data.listings[i]!;
     show(true, h('button', { class: 'back', onclick: () => { closeInside(); openListing(i); } }, 'Back outside'), h('h2', {}, `${money(l.price)}, ${l.street}`), h('p', { class: 'small' }, 'This is a sample interior, not the inside of this home. With a listing feed connected, the home’s own photos or 3D scan open here.'));
@@ -206,14 +224,14 @@ async function start() {
       const a = drive.t.sample(drive.d - 2 * drive.dir), b = drive.t.sample(drive.d + 5 * drive.dir), p = drive.t.sample(drive.d), dirA = Math.atan2(b.x - a.x, b.z - a.z), old = (drive as { a?: number }).a; let da = old === undefined ? 0 : dirA - old; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) < 1) rig.yaw += da; (drive as { a?: number }).a = dirA;
       rig.place(place.data.x + p.x - Math.cos(dirA) * 1.6, 1.55, place.data.z + p.z + Math.sin(dirA) * 1.6);
     }
-    rig.update(dt); const cam = rig.cam, low = cam.position.y < 12;
+    shiftView(); rig.update(dt); const cam = rig.cam, low = cam.position.y < 12;
     if (inside) { if (shadowDirty > 0) { renderer.shadowMap.needsUpdate = true; shadowDirty--; } }
     else {
       place?.update(dt, cam.position, sky.night); if (rig.mode === 'fly' && !rig.flying) focus.copy(rig.target); else { const l = Math.min(400, cam.position.y * 1.3 + 22); focus.set(cam.position.x - Math.sin(rig.yaw) * l, 0, cam.position.z - Math.cos(rig.yaw) * l); }
       const ext = clamp(cam.position.y * 1.5 + 60, 75, 6000), key = lastSun; sky.follow(focus, ext); sky.refresh();
       if (shadowDirty > 0 || Math.hypot(key.x - focus.x, key.y - focus.z) > ext * 0.01 || Math.abs(key.z - ext) > ext * 0.02 || (place && n % (mobile ? 4 : 2) === 0 && ext < 400)) { renderer.shadowMap.needsUpdate = true; shadowDirty--; key.set(focus.x, focus.z, ext, 0); }
       (scene.fog as THREE.FogExp2).density = clamp(0.0011 / (1 + cam.position.y / 45), 0.000016, 0.0011); grass.update(renderer, cam.position, place?.lawn, low && !!place, sky.horizon);
-      if (place && low && n % 12 === 0 && !$('street').hidden) { const t = nearestTrack(cam.position.x - place.data.x, cam.position.z - place.data.z); if (t) $('street').textContent = t.name; }
+      if (place && low && (n % 12 === 0 || !$('street').textContent) && !$('street').hidden) { const t = nearestTrack(cam.position.x - place.data.x, cam.position.z - place.data.z); if (t) $('street').textContent = t.name; }
     }
     if (composer) composer.render(dt); else renderer.render(inside ? inside.scene : scene, cam);
     movePins();
