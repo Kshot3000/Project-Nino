@@ -18,7 +18,7 @@
 <header>
   <div class="plate"><h1>The Living Neighborhood</h1><nav id="crumbs" aria-label="Where you are"></nav></div>
   <div class="tools">
-    <form id="find" role="search" hidden><input id="q" type="search" placeholder="Find an address" autocomplete="off" aria-label="Find an address"><ul id="hits" hidden></ul></form>
+    <form id="find" role="search"><input id="q" type="search" placeholder="Address or “3 beds under 450”" autocomplete="off" aria-label="Find an address, or describe the home you want"><ul id="hits" hidden></ul></form>
     <button id="light" aria-expanded="false" aria-controls="lightbox">Light</button>
     <div id="lightbox" hidden>
       <label for="hour">Time of day <output id="clock"></output></label><input id="hour" type="range" min="5" max="23" step="0.1" value="16.6">
@@ -29,12 +29,14 @@
 <aside id="panel" aria-live="polite"></aside>
 <div id="dock">
   <div id="cap" role="status" hidden></div>
+  <button id="door" class="btn main" hidden>Go inside</button>
   <p id="street" hidden></p>
+  <div id="steps" hidden></div>
   <div class="seg" id="modes" role="group" aria-label="How to move" hidden><button data-m="fly" aria-pressed="true">Fly</button><button data-m="walk" aria-pressed="false">Walk</button><button data-m="drive" aria-pressed="false">Drive</button></div>
   <div class="seg" id="rooms" role="group" aria-label="Rooms" hidden></div>
   <p id="hint"></p>
 </div>
-<button id="go" hidden>Hold to walk</button>
+<div id="stick" role="img" aria-label="Thumb stick. Slide to walk." hidden><i></i></div>
 <div id="toast" role="status" hidden></div>
 <div id="tip" hidden></div>
 <footer>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, <a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener">Overture Maps</a>. Home facts: Cook County</footer>

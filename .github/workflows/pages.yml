@@ -21,6 +21,13 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      # The voice guide's optional AI models. Without them the site still builds and the guide doesn't offer them.
+      - uses: actions/cache@v4
+        with: { path: site/ai/out/models, key: "guide-models-${{ hashFiles('site/ai/models.sha256') }}" }
+      - run: npm ci --ignore-scripts && npm run build
+        working-directory: site/ai
+        continue-on-error: true
+        timeout-minutes: 6
       - run: npm run site
       # The second design, from its own branch, at /new/. A problem there never holds up this site.
       - uses: actions/checkout@v4

@@ -10,9 +10,9 @@ import numpy as np
 OUT = os.path.join(HERE, 'out', 'trees')
 # h height, r crown radius, base crown bottom, prof crown radius along its height, lumps boughs, open: 0 dense .. 1 airy
 S = {
-    'maple': dict(h=12, r=4.3, base=2.5, prof=[.35, .82, 1, .98, .86, .62, .22], lumps=26, trunk=.20, cards=1900, card=1.0, far=195, fcard=2.05, up=.25, seed=11, tint=(.075, .16, .03)),
-    'oak': dict(h=14, r=6.0, base=2.9, prof=[.45, .88, 1, .99, .88, .66, .30], lumps=30, trunk=.31, cards=2000, card=1.3, far=195, fcard=2.7, up=.05, seed=23, tint=(.05, .11, .022)),
-    'honey_locust': dict(h=12.5, r=4.9, base=3.3, prof=[.22, .55, .82, 1, .98, .78, .36], lumps=22, trunk=.17, cards=1500, card=1.05, far=170, fcard=2.2, up=.45, seed=5, tint=(.13, .22, .035)),
+    'maple': dict(h=12, r=4.3, base=2.5, prof=[.35, .82, 1, .98, .86, .62, .22], lumps=26, trunk=.20, cards=9000, card=.55, budget=11900, far=195, fcard=2.05, up=.25, seed=11, tint=(.075, .16, .03)),
+    'oak': dict(h=14, r=6.0, base=2.9, prof=[.45, .88, 1, .99, .88, .66, .30], lumps=30, trunk=.31, cards=9000, card=.69, budget=11900, far=195, fcard=2.7, up=.05, seed=23, tint=(.05, .11, .022)),
+    'honey_locust': dict(h=12.5, r=4.9, base=3.3, prof=[.22, .55, .82, 1, .98, .78, .36], lumps=22, trunk=.17, cards=9000, card=.62, budget=11900, far=170, fcard=2.2, up=.45, seed=5, tint=(.13, .22, .035)),
     'ornamental': dict(h=4.8, r=2.3, base=1.15, prof=[.4, .85, 1, .98, .84, .6, .25], lumps=15, trunk=.075, cards=1500, card=.54, far=175, fcard=1.05, up=.2, seed=9, tint=(.10, .17, .035)),
 }
 
@@ -195,7 +195,7 @@ def twigs(ms, sp, N, par, r, count, rng, thin):
         d = unit(d0 * .7 + unit(N[i] - cen) * .45 + rng.normal(size=3) * .5 + [0, 0, .12 + sp['up'] * .4])
         ln = k * rng.uniform(.55, 1.05)
         a = N[i]
-        for o, e, w in ((a, a + d * ln, .0085), (a + d * ln * .35, None, .006), (a + d * ln * .6, None, .005)):
+        for o, e, w in ((a, a + d * ln, .0065), (a + d * ln * .35, None, .0045), (a + d * ln * .6, None, .004)):
             if e is None:
                 e = o + unit(d + rng.normal(size=3) * .65) * ln * .55
             t = unit(e - o)
@@ -226,7 +226,7 @@ def cards(ms, sp, N, par, r, L, lr, count, size, rng, thin, half_u=0):
         depth = np.linalg.norm((p - cen) / half)
         ld = min(1.2, np.linalg.norm(p - L[j]) / lr[j])
         und = .5 + .5 * unit(p - L[j])[2]
-        sh = np.clip((.30 + .62 * min(1, depth) ** 1.7) * (.72 + .28 * ld) * (.74 + .32 * und), .16, 1) * rng.uniform(.88, 1.1)
+        sh = np.clip((.30 + .62 * min(1, depth) ** 1.7) * (.72 + .28 * ld) * (.74 + .32 * und), .16, 1) * (rng.uniform(.70, 1.12) if 'budget' in sp and not half_u else rng.uniform(.88, 1.1))
         a = p - d * w * .12
         V = [a - s * w / 2, a + s * w / 2, a + s * w / 2 + d * w, a - s * w / 2 + d * w]
         tip = unit(n + d * .35)
@@ -341,12 +341,12 @@ def build(name):
     for _ in range(12):                              # as many twigs as fit the budget
         near = Mesh()
         tubes(near, N, par, r, kids, [(big * .6, 11), (big * .28, 7), (big * .11, 5), (0, 3)], rmin, 2)
-        if near.tris() < 2500:
+        if near.tris() < (3300 if 'budget' in sp else 2500):
             break
         rmin *= 1.12
-    twigs(near, sp, N, par, r, 1500, rng, big * .13)
+    twigs(near, sp, N, par, r, 1300 if 'budget' in sp else 1500, rng, big * .13)
     wood = near.tris()
-    cards(near, sp, N, par, r, L, lr, min(sp['cards'], (7900 - wood) // 2), sp['card'], rng, big * .16)
+    cards(near, sp, N, par, r, L, lr, min(sp['cards'], (sp.get('budget', 7900) - wood) // 2), sp['card'], rng, big * .16)
     rf = big * .14
     for _ in range(20):
         far = Mesh()

@@ -4,23 +4,28 @@ import os, sys, json, math
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import bpy, bmesh
+import numpy as np
+import fill
 OUT = os.path.join(HERE, 'out', 'rooms')
 name = sys.argv[sys.argv.index('--') + 1]
 sc = bpy.context.scene
 info = json.loads(sc['info'])
 
 
-def develop(raw, px, png):
-    im = bpy.data.images.load(raw)
+def pass_(image, albedo, px, path, exr):
+    """Runs a picture through the compositor: denoised to EXR, or tone mapped to PNG."""
     nt = bpy.data.node_groups.new('dev', 'CompositorNodeTree')
     nt.interface.new_socket('Image', in_out='OUTPUT', socket_type='NodeSocketColor')
-    i, d, o = nt.nodes.new('CompositorNodeImage'), nt.nodes.new('CompositorNodeDenoise'), nt.nodes.new('NodeGroupOutput')
-    i.image = im
-    nt.links.new(i.outputs[0], d.inputs[0])
-    j = nt.nodes.new('CompositorNodeImage')
-    j.image = bpy.data.images.load(raw[:-4] + '_alb.exr')
-    nt.links.new(j.outputs[0], d.inputs['Albedo'])
-    nt.links.new(d.outputs[0], o.inputs[0])
+    i, o = nt.nodes.new('CompositorNodeImage'), nt.nodes.new('NodeGroupOutput')
+    i.image = image
+    if albedo:
+        d, j = nt.nodes.new('CompositorNodeDenoise'), nt.nodes.new('CompositorNodeImage')
+        j.image = albedo
+        nt.links.new(i.outputs[0], d.inputs[0])
+        nt.links.new(j.outputs[0], d.inputs['Albedo'])
+        nt.links.new(d.outputs[0], o.inputs[0])
+    else:
+        nt.links.new(i.outputs[0], o.inputs[0])
     sc.compositing_node_group = nt
     sc.render.use_compositing = True
     sc.render.resolution_x = sc.render.resolution_y = px
@@ -28,10 +33,42 @@ def develop(raw, px, png):
     sc.view_settings.view_transform = 'AgX'
     sc.view_settings.look = 'AgX - Medium High Contrast'
     sc.view_settings.exposure = info['expo']
-    sc.render.image_settings.file_format = 'PNG'
-    sc.render.image_settings.color_mode = 'RGB'
-    sc.render.filepath = png
+    f = sc.render.image_settings
+    f.file_format = 'OPEN_EXR' if exr else 'PNG'
+    f.color_mode = 'RGB'
+    if exr:
+        f.color_depth = '32'
+    sc.render.filepath = path
     bpy.ops.render.render(write_still=True)
+
+
+def read(path, px):
+    im = bpy.data.images.load(path)
+    q = np.empty(px * px * 4, 'f')
+    im.pixels.foreach_get(q)
+    bpy.data.images.remove(im)
+    return q.reshape(px, px, 4)[..., :3].copy()
+
+
+def store(q, path):
+    px = len(q)
+    im = bpy.data.images.new('q', px, px, alpha=False, float_buffer=True)
+    im.pixels.foreach_set(np.dstack([q, np.ones((px, px), 'f')]).ravel())
+    im.filepath_raw, im.file_format = path, 'OPEN_EXR'
+    im.save()
+    bpy.data.images.remove(im)
+    return bpy.data.images.load(path)
+
+
+def develop(raw, px, png):
+    r = raw[:-4]
+    k = np.load(r + '_mask.npz')
+    cover, seen = (np.unpackbits(k[n]).astype(bool).reshape(px, px) for n in ('cover', 'seen'))
+    # black gaps would darken the edge of every piece in the denoiser, so they get a soft fill first
+    im, al = (store(fill.rest(read(p, px), cover), r + e) for p, e in ((raw, '_in.exr'), (r + '_alb.exr', '_inalb.exr')))
+    pass_(im, al, px, r + '_dn.exr', True)
+    q = fill.clean(read(r + '_dn.exr', px), cover, seen, int(k['gap']))
+    pass_(store(q, r + '_clean.exr'), None, px, png, False)
 
 
 sc.render.engine = 'CYCLES'

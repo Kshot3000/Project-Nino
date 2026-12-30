@@ -28,11 +28,11 @@ const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(r.stat
 const load = once(async () => { const d = await json(S.data); d.home = Object.fromEntries(d.homes.map((x) => [x.id, x])); d.places = [...d.hoods, ...d.towns].map((p) => [p.id, p.name]); d.town = Object.fromEntries(d.towns.map((t) => [t.id, t])); d.hood = Object.fromEntries(d.hoods.map((t) => [t.id, t])); return d; }), records = once(() => json(S.records)), answers = once(() => json(S.answers));
 
 // ---- The 3D view, when this page has it
-const frame = () => document.querySelector(S.frame); let bridge = false, turn = 0; const waiting = new Map();
+const frame = () => document.querySelector(S.frame); let bridge = false, turn = 0, here = ''; const waiting = new Map();
 addEventListener('message', (e) => {
   const f = frame(), m = e.data; if (e.origin !== location.origin || !f || e.source !== f.contentWindow || !m) return;
   if (m.type === 'nino:did') { bridge = true; waiting.get(m.id)?.(m); }
-  if (m.type === 'nino:did' || m.type === 'nino:at') { bridge = true; const place = m.place; if (m.home?.index != null && place) mem.home = { id: `${place}-${m.home.index}` }; else if (m.home?.address) mem.home = { address: m.home.address }; else if (m.type === 'nino:at' && !m.home) mem.home = null; keep(); }
+  if (m.type === 'nino:did' || m.type === 'nino:at') { bridge = true; const place = m.place; if (place) here = place; if (m.home?.index != null && place) mem.home = { id: `${place}-${m.home.index}` }; else if (m.home?.address) mem.home = { address: m.home.address }; else if (m.type === 'nino:at' && !m.home) mem.home = null; keep(); }
 });
 const drive = (cmd, wait = bridge ? 6000 : 900) => new Promise((done) => { const f = frame(); if (!f?.contentWindow) { done(null); return; } const id = ++turn, t = setTimeout(() => { waiting.delete(id); done(null); }, wait); waiting.set(id, (m) => { clearTimeout(t); waiting.delete(id); done(m); }); f.contentWindow.postMessage({ type: 'nino:do', id, ...cmd }, location.origin); });
 
@@ -63,7 +63,7 @@ const DO = {
       const ease = [['near', 'away from the train'], ['baths', 'with fewer baths'], ['sqft', 'in other sizes'], ['where', 'in other neighborhoods'], ['beds', 'with fewer bedrooms'], ['max', 'at a higher price']].filter(([k]) => f[k]).map(([k, t]) => [matches(d, { ...f, [k]: undefined }).length, t, k]).filter(([n]) => n).sort((a, b) => b[0] - a[0])[0];
       return { say: `${typed}Nothing matches${spell(d, f) ? ` ${spell(d, f)}` : ''}. ${ease ? `There ${ease[0] === 1 ? 'is' : 'are'} ${ease[0]} ${ease[1]}.` : ''}`, acts: ease ? [['Show those', () => ask({ do: 'search', ...f, [ease[2]]: undefined, text: '' }, `Show homes ${ease[1]}`)]] : [person(d, `Homes ${spell(d, f)}`)] };
     }
-    mem.list = found.map((x) => x.id); mem.at = 0; mem.home = { id: found[0].id }; const x = found[0], lead = f.sort === '-price' ? 'The highest priced' : f.sort === '-sqft' ? 'The largest' : f.sort === 'sqft' ? 'The smallest' : 'The lowest priced', flown = frame() ? await drive({ do: 'search', ...f }) : null;
+    mem.list = found.map((x) => x.id); mem.at = 0; mem.home = { id: found[0].id }; let x = found[0]; const lead = f.sort === '-price' ? 'The highest priced' : f.sort === '-sqft' ? 'The largest' : f.sort === 'sqft' ? 'The smallest' : 'The lowest priced', flown = frame() ? await drive({ do: 'search', ...f }) : null, first = flown?.ok && flown.home?.index != null && d.home[`${flown.place}-${flown.home.index}`]; if (first && found.length > 1 && first !== x && first.price === x.price) x = first;
     return { say: `${typed}I found ${many(found.length, 'sample home')}${spell(d, f) ? ` ${/^(in|near) /.test(spell(d, f).trim()) ? '' : 'with '}${spell(d, f).trim()}` : ''}. ${found.length > 1 ? `${lead} is` : 'It’s'} ${money(x.price)} on ${x.street}, with ${brief(x)}.${mem.met ? '' : ' These listings are invented for this preview, so none is really for sale.'}`.replace('with from', 'from').replace('with up to', 'priced up to').replace('with at least', 'with at least'), homes: flown?.ok ? [x] : found.slice(0, 8), acts: [goTo(found.length > 1 ? `See all ${found.length}` : 'See it on the list', 'search', { q: query(f) })] };
   },
   next: (d) => step(d, 1), back: (d) => step(d, -1),
@@ -84,7 +84,7 @@ const DO = {
     if (c.tell) return { say: about, acts: [goTo(`See ${p.name} in 3D`, 'place', { where: c.where }), [`${many(n, 'home')} for sale`, () => ask({ do: 'search', where: c.where, text: '' }, `Homes in ${p.name}`)]] };
     const r = await drive({ do: 'place', where: c.where }); if (r?.ok) return { say: `Here’s ${p.name}. ${about}` }; return { say: `Taking you to ${p.name}.`, go: link('place', { where: c.where }) };
   },
-  find: async (d, c) => { const r = await lookup(d, c); if (!r.rec) return r; const flown = await drive({ do: 'find', address: r.rec[0] }); mem.home = { address: r.rec[0] }; return flown?.ok ? { say: `Here’s ${r.rec[0]}. ${history(r.rec)}` } : { say: `Flying to ${r.rec[0]}. ${history(r.rec)}`, go: link('find', { q: r.rec[0], hood: r.hood.id }) }; },
+  find: async (d, c) => { const r = await lookup(d, c); if (!r.rec) return r; if (frame() && here !== r.hood.id) await drive({ do: 'place', where: r.hood.id }); const flown = await drive({ do: 'find', address: r.rec[0] }); mem.home = { address: r.rec[0] }; return flown?.ok ? { say: `Here’s ${r.rec[0]}. ${history(r.rec)}` } : { say: `Flying to ${r.rec[0]}. ${history(r.rec)}`, go: link('find', { q: r.rec[0], hood: r.hood.id }) }; },
   facts: async (d, c) => { const r = await lookup(d, c); if (!r.rec) return r; const [street, , year, sf, beds, baths] = r.rec, bits = [year && `built in ${year}`, sf && `${sf.toLocaleString('en-US')} square feet`, beds && many(beds, 'bedroom'), baths && many(baths, 'bath')].filter(Boolean); mem.home = { address: street }; return { say: `County records list ${street} in ${r.hood.name}${bits.length ? ` as ${list(bits)}` : ' without a size'}. ${history(r.rec)}`, acts: [goTo('See it in 3D', 'find', { q: street, hood: r.hood.id }), goTo('Nearby sales', 'report', { q: street })] }; },
   sold: async (d, c) => {
     const r = await lookup(d, c); if (!r.rec) return r; mem.home = { address: r.rec[0] }; let guess = '';
@@ -138,6 +138,7 @@ async function step(d, by) {
 }
 async function enter(d, cmd) {
   const r = await drive(cmd), what = cmd.room ? `the ${{ living: 'living room', dining: 'dining room' }[cmd.room] ?? cmd.room}` : 'inside'; if (r?.ok) return { say: cmd.room ? `Here’s ${what}.` : 'Come on in. These rooms are an example, not the inside of the real house.' };
+  if (r && cmd.room) return { say: `I can’t show ${what} yet. You can see the living room, the kitchen and the dining room.` };
   const x = current(d) ?? d.home[mem.list[0]] ?? d.homes[0]; mem.home = { id: x.id }; return { say: `Opening the sample home on ${x.street}. ${cmd.room ? `Then we’ll go to ${what}.` : 'Then tap Look inside.'}`, go: link('inside', { n: x.i, hood: x.hood }), then: cmd };
 }
 

@@ -46,6 +46,13 @@ To put it inside another site, use a frame: `<iframe src="explore/#winston-park"
 - `#winston-park` or `#palatine` opens a neighborhood or a town. `?home=2#winston-park` opens the third listing. `?find=100 main#downtown-palatine` finds an address.
 - On the same domain, or with `?embed`, the title and contact form are left out. Instead the page around it receives `{type: 'nino:contact', home: {place, index, street, price}}` by `postMessage`. `home` is null for a general question, and `index` and `price` are null for a home that isn't listed.
 
+## Search, film and commands
+
+- `public/data/homes.json` lists every sample home for search. `tools/county.py` writes it.
+- `?film=<address>&sold=<address>|<address>#winston-park` plays a 26 second film of one home and then pins the nearby sales. The page around it gets `{type: 'nino:film', state}` and a still picture as `{type: 'nino:still', image}`, and can post `{type: 'nino:film-play'}` to replay it.
+- The page around it can also post `{type: 'nino:do', id, do, ...}`. `do` is search, next, back, find, place, walk, inside, outside, room or stop. Each gets a `nino:did` answer with the same `id`, and `nino:at` reports where the visitor goes on their own.
+- `shared/ask.js` turns typed or spoken words into those commands, inside the page.
+
 ## Connect real listings
 
 Each neighborhood file has a `listings` array in the shape of `Listing` in `src/types.ts`. `b` is the index of the building, found by matching the feed's address to `buildings[].n`. Fill in the price, beds, baths, size and photo addresses, and the pins, cards and yard signs follow.
@@ -63,4 +70,6 @@ Each neighborhood file has a `listings` array in the shape of `Listing` in `src/
 - Map data: [Overture Maps](https://docs.overturemaps.org/attribution/), including © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL) and Microsoft building footprints. Keep the credit line on the page.
 - Heights: USGS lidar. Addresses: US DOT National Address Database. Both are public domain.
 - Home facts and sales: [Cook County Assessor's Office](https://datacatalog.cookcountyil.gov/) open data (parcel sales, improvement characteristics, addresses, parcel universe). Buyer, seller and owner names are never downloaded.
+- Ground, brick, lawn and sky photos: [Poly Haven](https://polyhaven.com/license), CC0. `python tools/surfaces.py` prepares them.
+- Sun position: [Astronomy Engine](https://github.com/cosinekitty/astronomy) (MIT).
 - Font: Overpass (SIL Open Font License).
