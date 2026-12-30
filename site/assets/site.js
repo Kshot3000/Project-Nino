@@ -20,7 +20,7 @@
 
   // ---- 3D explorer
   addEventListener('message', (e) => { if (e.origin !== location.origin || e.data?.type !== 'nino:contact') return; const m = e.data.home; openAsk(m ? `${m.index == null ? 'Home: ' : 'The sample home on '}${m.street}${m.price ? `, ${money(m.price)}` : ''}` : ''); });
-  const world = $('#world'); if (world) { const q = new URLSearchParams(); for (const k of ['home', 'find']) if (params.has(k)) q.set(k, params.get(k)); world.src = world.dataset.src + (q.size ? `?${q}` : '') + location.hash; addEventListener('hashchange', () => { world.contentWindow.location.hash = location.hash; }); }
+  const world = $('#world'); if (world) { const q = new URLSearchParams(); for (const k of ['home', 'find', 'q']) if (params.has(k)) q.set(k, params.get(k)); world.src = world.dataset.src + (q.size ? `?${q}` : '') + location.hash; addEventListener('hashchange', () => { world.contentWindow.location.hash = location.hash; }); }
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-play]'); if (!b) return; const s = b.closest('[data-stage]'); if (innerWidth < 820) { location.href = `${root}living-neighborhood.html${s.dataset.stage.replace(/^explore\//, '')}`; return; } s.replaceChildren(h('iframe', { src: root + s.dataset.stage, title: '3D neighborhood explorer', allow: 'fullscreen' })); });
 
   // ---- Saved homes stay in this browser
