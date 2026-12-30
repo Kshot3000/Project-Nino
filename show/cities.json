@@ -110,5 +110,21 @@
   "taken": "June 2025",
   "who": "Hopen111",
   "source": "https://api.panoramax.xyz/#focus=pic&pic=01bd259a-298b-4bc3-b1d4-10eef0cde183"
+ },
+ {
+  "id": "east-moline-illinois",
+  "town": "East Moline",
+  "state": "Illinois",
+  "lon": -90.45554,
+  "lat": 41.51416,
+  "at": [
+   -90.455182482,
+   41.514180335
+  ],
+  "levels": 9,
+  "photos": 42,
+  "taken": "September 2025",
+  "who": "Hopen111",
+  "source": "https://api.panoramax.xyz/#focus=pic&pic=bc8c093f-3139-4423-96bc-328306c3bcc3"
  }
 ]
