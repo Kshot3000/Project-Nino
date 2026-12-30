@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Quality, Season } from '../types';
 import { rng } from '../util';
 import type { Materials } from './materials';
@@ -74,37 +76,56 @@ function wood(k: Kind, depth: number, seed: number): THREE.BufferGeometry {
   return geo(pos, nor, uv, col, idx);
 }
 
-interface Item { x: number; z: number; k: number; m: THREE.Matrix4; tint: number; flower: number }
+interface Item { x: number; z: number; m: THREE.Matrix4; tint: number; flower: number }
 const FLOWER = ['#d9d3e8', '#c7566b', '#e8c34e'];
 
-/** All trees and shrubs of one neighborhood. Close ones get full detail; the split follows the camera. */
+/** One level of detail of one kind of tree. */
+interface Part { leaf: THREE.BufferGeometry; leafMat: THREE.Material; wood?: THREE.BufferGeometry; woodMat?: THREE.Material; scale: number }
+export type TreeModels = { near: Part; far: Part }[];
+const FILES: [file: string, scale: number][] = [['maple', 0.84], ['oak', 0.84], ['honey_locust', 0.9], ['spruce', 1], ['ornamental', 0.9], ['shrub', 0.95]];
+
+/** The modelled trees. If any of them can't load, the site keeps using the generated ones. */
+export async function loadTrees(mats: Materials): Promise<TreeModels | null> {
+  try {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    // Plain image loading, since some hosts block fetching the blob addresses the default loader uses.
+    loader.register((p) => { (p as unknown as { textureLoader: THREE.TextureLoader }).textureLoader = new THREE.TextureLoader(); return { name: 'plain-images' }; });
+    return await Promise.all(FILES.map(async ([file, scale]) => {
+      const { scene } = await loader.loadAsync(`./models/trees/${file}.glb`); scene.updateMatrixWorld(true);
+      const leafMats = new Map<THREE.Texture, THREE.Material>(), part = (which: string): Part => {
+        const out: Partial<Part> = { scale };
+        scene.getObjectByName(`${file}_${which}`)!.traverse((o) => {
+          if (!(o instanceof THREE.Mesh)) return; const src = o.material as THREE.MeshStandardMaterial, g = (o.geometry as THREE.BufferGeometry).clone().applyMatrix4(o.matrixWorld); if (!src.map) throw new Error(`${file}: no texture`);
+          let m = leafMats.get(src.map); if (!m) leafMats.set(src.map, (m = src.name === 'leaf' ? mats.leafFrom(src.map) : mats.barkFrom(src.map, src.normalMap)));
+          if (src.name === 'leaf') { out.leaf = g; out.leafMat = m; } else { out.wood = g; out.woodMat = m; }
+        });
+        return out as Part;
+      };
+      return { near: part('near'), far: part('far') };
+    }));
+  } catch (e) { console.warn('Using generated trees', e); return null; }
+}
+
+/** All trees and shrubs of one neighborhood, in three levels of detail that follow the camera. */
 export class Trees {
   readonly group = new THREE.Group();
   private items: Item[][] = KINDS.map(() => []);
-  private sets: { near: THREE.InstancedMesh; far: THREE.InstancedMesh; woodNear?: THREE.InstancedMesh; woodFar?: THREE.InstancedMesh }[] = [];
+  private tiers: { leaf: THREE.InstancedMesh; wood?: THREE.InstancedMesh; scale: number }[][] = [];
   private last = new THREE.Vector3(1e9, 0, 0); private season: Season = 'summer';
 
-  constructor(trees: [number, number, number, number][], shrubs: Shrub[], mats: Materials, private q: Quality) {
+  constructor(trees: [number, number, number, number][], shrubs: Shrub[], mats: Materials, private q: Quality, models: TreeModels | null) {
     const r = rng(42), e = new THREE.Euler(), quat = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
     const add = (x: number, z: number, k: number, size: number, flower: number) => {
       quat.setFromEuler(e.set((r() - 0.5) * 0.05, r() * 6.283, (r() - 0.5) * 0.05)); s.set(size * (0.9 + r() * 0.2), size, size * (0.9 + r() * 0.2));
-      this.items[k]!.push({ x, z, k, m: new THREE.Matrix4().compose(p.set(x, 0.05, z), quat, s), tint: Math.floor(r() * 3), flower });
+      this.items[k]!.push({ x, z, m: new THREE.Matrix4().compose(p.set(x, 0.05, z), quat, s), tint: Math.floor(r() * 3), flower });
     };
     trees.forEach(([x, z, k, size], i) => { if (!q.mobile || i % 4) add(x, z, k, size, 0); });
     shrubs.forEach(([x, z, size, f], i) => { if (!q.mobile || i % 2) add(x, z, 5, size, f); });
     KINDS.forEach((k, i) => {
-      const n = this.items[i]!.length || 1, lite = q.mobile ? 0.5 : 1;
-      const mk = (g: THREE.BufferGeometry, m: THREE.Material) => {
-        const im = new THREE.InstancedMesh(g, m, n); im.count = 0; im.frustumCulled = false; im.castShadow = im.receiveShadow = true;
-        im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(im); return im;
-      };
-      const tinted = (im: THREE.InstancedMesh) => { im.setColorAt(0, new THREE.Color()); return im; };
-      const set: (typeof this.sets)[number] = {
-        near: tinted(mk(crown(k, Math.round(k.near * lite), q.mobile ? 1.25 : 1, i + 3), mats.leaf[k.leaf])),
-        far: tinted(mk(crown(k, k.far, i === 5 ? 1.5 : 1.9, i + 3), mats.leaf[k.leaf])),
-      };
-      if (i < 5) { set.woodNear = mk(wood(k, k.leaf === 'needle' ? 0 : 2, i + 9), mats.bark); set.woodFar = mk(wood(k, k.leaf === 'needle' ? 0 : 1, i + 9), mats.bark); }
-      this.sets.push(set);
+      const n = this.items[i]!.length || 1, needle = k.leaf === 'needle', own = (count: number, scale: number, depth: number): Part => ({ leaf: crown(k, count, scale, i + 3), leafMat: mats.leaf[k.leaf], wood: i < 5 ? wood(k, needle ? 0 : depth, i + 9) : undefined, woodMat: mats.bark, scale: 1 });
+      const lite = q.mobile ? 0.5 : 1, md = models?.[i], parts = [md?.near ?? own(Math.round(k.near * lite), q.mobile ? 1.25 : 1, 2), md?.far ?? own(k.far, i === 5 ? 1.5 : 1.9, 1), own(k.far, i === 5 ? 1.5 : 1.9, 1)];
+      const mk = (g: THREE.BufferGeometry, m: THREE.Material) => { const im = new THREE.InstancedMesh(g, m, n); im.count = 0; im.frustumCulled = false; im.castShadow = im.receiveShadow = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(im); return im; };
+      this.tiers.push(parts.map((t) => { const leaf = mk(t.leaf, t.leafMat); leaf.setColorAt(0, new THREE.Color()); return { leaf, wood: t.wood ? mk(t.wood, t.woodMat!) : undefined, scale: t.scale }; }));
     });
   }
 
@@ -112,21 +133,15 @@ export class Trees {
 
   update(cam: THREE.Vector3) {
     if (Math.hypot(cam.x - this.last.x, cam.z - this.last.z) < 8 && Math.abs(cam.y - this.last.y) < 15) return;
-    this.last.copy(cam);
-    const c = new THREE.Color(), R = this.q.treeNear, shrubs = cam.y < 220;
+    this.last.copy(cam); const c = new THREE.Color(), m = new THREE.Matrix4(), v = new THREE.Vector3(), R = this.q.treeNear;
     KINDS.forEach((k, i) => {
-      const set = this.sets[i]!, bare = this.season === 'winter' && k.leaf !== 'needle' && i !== 5; let a = 0, b = 0;
-      const tints = this.season === 'summer' ? k.summer : k.fall;
-      if (i === 5 && !shrubs) { set.near.count = set.far.count = 0; return; }
-      for (const t of this.items[i]!) {
-        const near = Math.hypot(t.x - cam.x, t.z - cam.z, cam.y) < (i === 5 ? R * 0.55 : R);
+      const tiers = this.tiers[i]!, bare = this.season === 'winter' && k.leaf !== 'needle' && i !== 5, n = [0, 0, 0], tints = this.season === 'summer' ? k.summer : k.fall, near = i === 5 ? R * 0.45 : R;
+      if (!(i === 5 && cam.y > 220)) for (const t of this.items[i]!) {
+        const d = Math.hypot(t.x - cam.x, t.z - cam.z, cam.y), l = d < near ? 0 : d < near * 3.4 ? 1 : 2, tier = tiers[l]!, at = n[l]!++;
         c.set(t.flower && this.season === 'summer' ? FLOWER[t.flower - 1]! : tints[t.tint]!).multiplyScalar(i === 3 ? 1.5 : 1.75);
-        if (near) { set.near.setMatrixAt(a, t.m); set.near.setColorAt(a, c); set.woodNear?.setMatrixAt(a, t.m); a++; }
-        else { set.far.setMatrixAt(b, t.m); set.far.setColorAt(b, c); set.woodFar?.setMatrixAt(b, t.m); b++; }
+        m.copy(t.m); if (tier.scale !== 1) m.scale(v.setScalar(tier.scale)); tier.leaf.setMatrixAt(at, m); tier.leaf.setColorAt(at, c); tier.wood?.setMatrixAt(at, m);
       }
-      set.near.count = a; set.far.count = b; set.near.visible = set.far.visible = !bare;
-      if (set.woodNear && set.woodFar) { set.woodNear.count = a; set.woodFar.count = b; }
-      for (const im of [set.near, set.far, set.woodNear, set.woodFar]) if (im) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
+      tiers.forEach((t, l) => { t.leaf.count = n[l]!; t.leaf.visible = !bare && n[l]! > 0; t.leaf.instanceMatrix.needsUpdate = true; if (t.leaf.instanceColor) t.leaf.instanceColor.needsUpdate = true; if (t.wood) { t.wood.count = n[l]!; t.wood.visible = n[l]! > 0; t.wood.instanceMatrix.needsUpdate = true; } });
     });
   }
 }

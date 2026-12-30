@@ -6,7 +6,7 @@ import { Batch, rgb, type V3 } from './batch';
 import { buildHouses } from './houses';
 import type { Materials } from './materials';
 import { textTexture } from './textures';
-import { Trees } from './trees';
+import { Trees, type TreeModels } from './trees';
 
 const Y = { lawn: 0.1, road: 0, walk: 0.13, drive: 0.115, pitch: 0.11, water: -0.35, ballast: 0.16 };
 
@@ -123,7 +123,7 @@ export class Place {
   private trees: Trees; private moving: { t: Track; d: number; v: number; dir: 1 | -1 }[] = []; private movers?: THREE.InstancedMesh; private train?: { m: THREE.InstancedMesh; t: Track; d: number };
   private lampGlow?: THREE.Points; private pools?: THREE.Mesh; readonly lawn: THREE.Mesh; private own: THREE.Texture[] = [];
 
-  constructor(readonly data: PlaceData, private m: Materials, q: Quality, trainStation: boolean) {
+  constructor(readonly data: PlaceData, private m: Materials, q: Quality, trainStation: boolean, models: TreeModels | null) {
     const d = data, g = this.group, r = rng(d.buildings.length); g.position.set(d.x, 0, d.z);
     this.lawn = flat(d.lawn, Y.lawn, 4, m.lawn);
     g.add(this.lawn, flat(d.road, Y.road, 6, m.road), flat(d.walk, Y.walk, 3, m.walk), flat(d.drive, Y.drive, 6, m.drive), flat(d.pitch, Y.pitch, 4, m.pitch), flat(d.water, Y.water, 1, m.water), flat(d.ballast, Y.ballast, 1.5, m.ballast));
@@ -131,7 +131,7 @@ export class Place {
     add(curbs(d.curb, d.half), m.trim); add(markings(d), m.paint);
     this.tracks = d.lines.map(([name, cls, p]) => ({ name, cls, t: new Track(p) })).filter((x) => x.t.length > 20);
     const older = ['downtown-palatine', 'arlington-heights', 'mount-prospect'].includes(d.id), h = buildHouses(d.buildings, d.half, m, q, older, d.id.length * 1009);
-    g.add(h.group); this.trees = new Trees(d.trees, h.shrubs, m, q); g.add(this.trees.group);
+    g.add(h.group); this.trees = new Trees(d.trees, h.shrubs, m, q, models); g.add(this.trees.group);
     this.furniture(r); this.rails(trainStation); this.cars(r, q);
   }
 
@@ -151,7 +151,7 @@ export class Place {
     const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     const halo = textTexture(64, 64, (c) => { const s = c.createRadialGradient(32, 32, 0, 32, 32, 32); s.addColorStop(0, 'rgba(255,214,150,1)'); s.addColorStop(0.25, 'rgba(255,190,110,.35)'); s.addColorStop(1, 'rgba(255,170,80,0)'); c.fillStyle = s; c.fillRect(0, 0, 64, 64); }); this.own.push(halo);
     const pool = new Batch(1); for (const [x, z, a] of d.lamps) { pool.frame(x + Math.sin(a) * 1.7, z + Math.cos(a) * 1.7, 0); pool.face([[-9, 0.17, 9], [9, 0.17, 9], [9, 0.17, -9], [-9, 0.17, -9]], [0, 1, 0], [1, 1, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]); }
-    if (!pool.empty) { this.pools = new THREE.Mesh(pool.geometry(), new THREE.MeshBasicMaterial({ map: halo, color: '#ffb469', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })); g.add(this.pools); }
+    if (!pool.empty) { this.pools = new THREE.Mesh(pool.geometry(), new THREE.MeshBasicMaterial({ map: halo, color: '#ffdcae', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })); g.add(this.pools); }
     this.lampGlow = new THREE.Points(pg, new THREE.PointsMaterial({ map: halo, size: 9, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })); this.lampGlow.frustumCulled = false; g.add(this.lampGlow);
 
     // Street name blades share one texture, one row per name

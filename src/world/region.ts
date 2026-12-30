@@ -46,7 +46,7 @@ export class Region {
     // From high up, real sizes shrink to specks, so the four-town view draws buildings larger and taller, like an architect's model.
     const wide = p ? 1 : 1.3, tall = p ? 1 : 2.4;
     this.b.forEach((h, i) => {
-      const plan = r(), rx = r(), rz = r(), rs = r(), rc = r();
+      const plan = r(), rx = r(), rz = r(), rs = r(), rc = r(), far = p ? Math.hypot(h.x - p.x, h.z - p.z) : 0; if (p && far > (this.q.mobile ? 2000 : 4200)) return;
       if (!inPlace(h.x, h.z)) {
         q.setFromAxisAngle(up, -h.a); const small = h.w * h.l < 520;
         // Boxes run along local x; ridge follows the longer side.
@@ -54,12 +54,13 @@ export class Region {
         m.compose(pos.set(h.x, -0.3, h.z), q, s); c.set(roofs[Math.floor(rc * 5)]!);
         if (small) { this.homes.setMatrixAt(a, m); this.homes.setColorAt(a++, c); } else { this.big.setMatrixAt(b, m); this.big.setColorAt(b++, c); }
       }
-      const near = p ? Math.hypot(h.x - p.x, h.z - p.z) < 1900 : false, n = p ? (near ? (this.q.mobile ? 1 : 3) : plan < 0.3 / every ? 1 : 0) : plan < 1 / every ? 1 : 0;
+      const n = p ? (far < 1900 ? (this.q.mobile ? 1 : 3) : 1) : plan < 1 / every ? 1 : 0;
       for (let j = 0; j < n && t < max; j++) {
         const an = rx * 6.283 + j * 2.1, d = 9 + rz * 9 + Math.max(h.w, h.l) / 2, x = h.x + Math.cos(an) * d, z = h.z + Math.sin(an) * d; if (inPlace(x, z, 4)) continue;
         const k = 3 + ((rs + j * 0.37) % 1) * 2.6; m.compose(pos.set(x, 0.5, z), q.setFromAxisAngle(up, rx * 9), s.set(k, k * 1.25, k)); this.trees.setMatrixAt(t, m); this.trees.setColorAt(t++, c.set(leaf[(i + j) % 4]!));
       }
     });
+    this.homes.castShadow = this.big.castShadow = !p; // nothing out there is close enough for its shadow to show
     this.homes.count = a; this.big.count = b; this.trees.count = t;
     for (const x of [this.homes, this.big, this.trees]) { x.instanceMatrix.needsUpdate = true; if (x.instanceColor) x.instanceColor.needsUpdate = true; }
   }

@@ -68,6 +68,7 @@ export interface Materials {
   drive: THREE.MeshStandardMaterial; lawn: THREE.MeshStandardMaterial; pitch: THREE.MeshStandardMaterial; water: THREE.MeshStandardMaterial;
   ballast: THREE.MeshStandardMaterial; paint: THREE.MeshStandardMaterial; bark: THREE.MeshStandardMaterial; metal: THREE.MeshStandardMaterial;
   leaf: Record<'broad' | 'needle' | 'small', THREE.MeshStandardMaterial>; car: THREE.MeshStandardMaterial;
+  leafFrom(t: THREE.Texture): THREE.Material; barkFrom(map: THREE.Texture, normalMap: THREE.Texture | null): THREE.Material;
   model: THREE.MeshStandardMaterial; region: THREE.MeshStandardMaterial; surfaces: Surfaces;
 }
 
@@ -85,9 +86,8 @@ export function makeMaterials(): Materials {
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=room*vec3(1.,.72,.42)*lit*(1.-sash)*1.5;');
   }, 0);
 
-  const leafMat = (kind: 'broad' | 'needle' | 'small') => {
-    const t = leafTexture(kind);
-    return patch(std({ map: t, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, roughness: 0.8 }), 'leaf', (sh) => {
+  const leafFrom = (t: THREE.Texture) => {
+    return patch(std({ map: t, alphaTest: 0.4, side: THREE.DoubleSide, vertexColors: true, roughness: 0.8 }), 'leaf', (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
           { vec3 o=instanceMatrix[3].xyz; float k=max(0.,position.y)*.012;
@@ -115,7 +115,7 @@ export function makeMaterials(): Materials {
     road: patch(std({ map: s.asphalt.map, normalMap: s.asphalt.normalMap, normalScale: n(0.5), color: 0xb9babd }), 'road', ground(0.32), 0.35),
     walk: patch(std({ map: s.concrete.map, normalMap: s.concrete.normalMap, normalScale: n(0.6), color: 0xe8e4da }), 'road', ground(0.2), 0.7),
     drive: patch(std({ map: s.asphalt.map, normalMap: s.asphalt.normalMap, normalScale: n(0.4), color: 0xe9e4da }), 'road', ground(0.34), 0.6),
-    lawn: patch(std({ map: s.grass.map, normalMap: s.grass.normalMap, normalScale: n(0.8), color: new THREE.Color(1.55, 1.5, 1.35), roughness: 1 }), 'lawn', ground(0.42,
+    lawn: patch(std({ map: s.grass.map, normalMap: s.grass.normalMap, normalScale: n(0.4), color: new THREE.Color(1.55, 1.5, 1.35), roughness: 1 }), 'lawn', ground(0.42,
       'float st=smoothstep(-.25,.25,sin(vWP.x*3.4+sin(vWP.z*.03)*2.)); diffuseColor.rgb*=mix(.95,1.06,st); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.22,1.06,.8),smoothstep(.55,.8,a)*.6);')),
     pitch: patch(std({ map: s.grass.map, color: 0xd6c39a, roughness: 1 }), 'lawn2', ground(0.3)),
     water: patch(std({ color: 0x2b5a66, roughness: 0.08, metalness: 0.2, envMapIntensity: 1.4 }), 'water', (sh) => {
@@ -133,6 +133,7 @@ export function makeMaterials(): Materials {
       sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=.86+.2*vn(vWP.xz*.0016)+.12*vn(vWP.xz*.009);');
     }),
     model: patch(std({ vertexColors: true, roughness: 0.85 }), 'model'),
-    leaf: { broad: leafMat('broad'), needle: leafMat('needle'), small: leafMat('small') },
+    leaf: { broad: leafFrom(leafTexture('broad')), needle: leafFrom(leafTexture('needle')), small: leafFrom(leafTexture('small')) },
+    leafFrom, barkFrom: (map, normalMap) => patch(std({ map, normalMap, vertexColors: true, roughness: 1 }), 'bark', undefined, 0.7),
   };
 }

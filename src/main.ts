@@ -14,11 +14,12 @@ import { makeMaterials, shared } from './world/materials';
 import { Place, type Track } from './world/place';
 import { Region } from './world/region';
 import { Sky } from './world/sky';
+import { loadTrees } from './world/trees';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('view'), panel = $('panel'), labels = $('labels');
 const params = new URLSearchParams(location.search), mobile = params.get('q') === 'low' || (params.get('q') !== 'high' && (matchMedia('(pointer: coarse)').matches || innerWidth < 700));
-const quality: Quality = mobile ? { mobile, shadow: 2048, ao: false, grass: 9000, ratio: 1.5, treeNear: 38 } : { mobile, shadow: 4096, ao: true, grass: 70000, ratio: 1.75, treeNear: 95 };
+const quality: Quality = mobile ? { mobile, shadow: 2048, ao: false, grass: 9000, ratio: 1.5, treeNear: 38 } : { mobile, shadow: 4096, ao: true, grass: 70000, ratio: 1.75, treeNear: 72 };
 
 /** Small DOM helper. Text always goes in as text, never as markup. */
 function h(tag: string, props: Record<string, unknown> = {}, ...kids: (Node | string | null)[]): HTMLElement {
@@ -46,11 +47,13 @@ async function start() {
   bar.value = 1; $('loadtext').textContent = 'Placing 76,000 buildings'; await new Promise((r) => setTimeout(r, 30));
   const region = new Region(info, mats, quality); scene.add(region.group);
 
+  const models = loadTrees(mats);
+
   // Picture quality passes, on computers only
   let composer: EffectComposer | undefined, ao: N8AOPass | undefined;
   if (quality.ao) {
     composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }));
-    ao = new N8AOPass(scene, rig.cam, 4, 4); Object.assign(ao.configuration, { aoRadius: 1.6, distanceFalloff: 1, intensity: 2.4, halfRes: true, depthAwareUpsampling: true, gammaCorrection: false }); ao.setQualityMode('Medium');
+    ao = new N8AOPass(scene, rig.cam, 4, 4); Object.assign(ao.configuration, { aoRadius: 1.6, distanceFalloff: 1, intensity: 2.4, halfRes: true, depthAwareUpsampling: true, gammaCorrection: false }); ao.setQualityMode('Medium'); ao.beautyRenderTarget.samples = 4;
     composer.addPass(ao); composer.addPass(new ShaderPass(CLEAN)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.5, 1.1)); composer.addPass(new OutputPass()); composer.addPass(new SMAAPass());
   }
   const resize = () => { const w = innerWidth, hh = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, hh, false); composer?.setPixelRatio(ratio); composer?.setSize(w, hh); rig.cam.aspect = w / hh; rig.cam.updateProjectionMatrix(); sheet(); };
@@ -77,7 +80,7 @@ async function start() {
 
   let toastTimer = 0; const toast = (t: string) => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => ($('toast').hidden = true), 4200); };
   const show = (strip: boolean, ...kids: (Node | string | null)[]) => { panel.replaceChildren(...kids.filter((x): x is Node | string => x !== null)); panel.classList.toggle('strip', strip); panel.scrollTop = 0; sheet(); };
-  const crumbs = (town?: string, spot?: string) => { const sep = () => h('span', {}, '›'); $('crumbs').replaceChildren(town ? h('button', { onclick: () => goRegion() }, 'Towns') : h('b', {}, 'Four towns, Illinois'), ...(town ? [sep(), spot ? h('button', { onclick: () => goTown(town) }, town) : h('b', {}, town)] : []), ...(spot ? [sep(), h('b', {}, spot)] : [])); };
+  const crumbs = (town?: string, spot?: string) => { const sep = () => h('span', {}, '›'); $('crumbs').replaceChildren(town ? h('button', { onclick: () => goRegion() }, 'Towns') : h('b', {}, 'Four towns, Illinois'), ...(town ? [sep(), spot ? h('button', { onclick: () => goTown(town) }, town) : h('b', {}, town)] : []), ...(spot ? [sep(), h('b', {}, spot.replace(` ${town}`, ''))] : [])); };
   const setHash = (id: string) => { if (location.hash.slice(1) === id) return; try { history.replaceState(null, '', id ? `#${id}` : location.pathname + location.search); } catch { /* some embeds don't allow it */ } };
   const hint = (t: string) => ($('hint').textContent = t);
 
@@ -108,8 +111,8 @@ async function start() {
     leavePlace(); const mine = ++ticket; where = p; crumbs(p.town, p.name); setHash(p.id); setPins([]); show(false, h('h2', {}, p.name), h('p', { class: 'small' }, 'Building the streets and homes…'));
     rig.bounds = { x: p.x, z: p.z, half: p.half, min: 28, max: 2600 };
     try {
-      const [data] = await Promise.all([getJSON<PlaceData>(`./data/${p.id}.json`), rig.flyTo({ x: p.x, z: p.z, dist: 1500, yaw: 0.35, pitch: -0.75 }, time)]); if (mine !== ticket) return;
-      await new Promise((r) => setTimeout(r, 40)); place = new Place(data, mats, quality, ['Palatine', 'Arlington Heights', 'Mount Prospect'].includes(p.town)); place.setSeason(season); scene.add(place.group); region.clear(data, season); grass.reset();
+      const [data, trees] = await Promise.all([getJSON<PlaceData>(`./data/${p.id}.json`), models, rig.flyTo({ x: p.x, z: p.z, dist: 1500, yaw: 0.35, pitch: -0.75 }, time)]); if (mine !== ticket) return;
+      await new Promise((r) => setTimeout(r, 40)); place = new Place(data, mats, quality, ['Palatine', 'Arlington Heights', 'Mount Prospect'].includes(p.town), trees); place.setSeason(season); scene.add(place.group); region.clear(data, season); grass.reset();
       const pl = place; rig.collide = (x, z) => { const [a, b] = pl.pushOut(x - data.x, z - data.z); return [a + data.x, b + data.z]; };
       $('modes').hidden = false; $('find').hidden = false; photograph(pl); homes(); placePins(); shadowDirty = 3;
       await rig.flyTo({ x: p.x, z: p.z + 40, dist: 520 * (innerWidth < 820 ? 1.2 : 1), yaw: 0.35, pitch: -0.56 }, 2.2);
