@@ -19,3 +19,15 @@ Notes:
 - The origin is at the base of the trunk. Triangles, near / far: maple 7522 / 486, oak 7472 / 482, honey locust 6784 / 436, spruce 5004 / 360, ornamental 6756 / 430, shrub 952 / 88.
 
 Rebuild: `blender -b --factory-startup --python tools/models/leaves.py -- maple` (one run for each of bark, maple, oak, locust, spruce, ornamental, shrub), then `... tools/models/trees.py -- maple oak honey_locust spruce ornamental shrub`.
+
+## cars/
+
+`sedan`, `suv`, `minivan`, `pickup`: generic, no brand, about 7300 to 8000 triangles and 85 KB each. Origin on the ground in the middle of the car. Three materials, so three draw calls per car type when instanced:
+
+- `paint`: set `color` (or the instance colour) for the body colour. `COLOR_0` darkens it towards the street.
+- `glass`: transparent.
+- `detail`: tyres, wheels, lamps, seats and trim, coloured by `COLOR_0`.
+
+## parts/
+
+`door_simple`, `door_glazed`, `door_sidelight`, `door_grand`, `garage_single`, `garage_double`, `column_round`, `column_square`, `lantern`. Origin at the bottom middle on the wall surface, and all of it lies in front of the wall, so no hole is needed. Material names: `trim`, `door`, `garage`, `glass`, `brass`, `metal`, `shutter`, `concrete`, `lamp`. The doorway is 0.95 m wide in the simple and glazed doors, 1.58 m in `door_sidelight`, 1.75 m in `door_grand`; garage doors are 2.60 and 4.88 m. Columns are 2.6 m high and can be scaled in Y.
