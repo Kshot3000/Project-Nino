@@ -109,10 +109,10 @@ export class Trees {
   readonly group = new THREE.Group();
   private items: Item[][] = KINDS.map(() => []);
   private tiers: { leaf: THREE.InstancedMesh; wood?: THREE.InstancedMesh; scale: number }[][] = [];
-  private last = new THREE.Vector3(1e9, 0, 0); private season: Season = 'summer';
+  private last = new THREE.Vector3(1e9, 0, 0); private season: Season = 'summer'; private reach = 38;
 
   constructor(trees: [number, number, number, number][], shrubs: Shrub[], mats: Materials, private q: Quality, models: TreeModels | null) {
-    const r = rng(42), e = new THREE.Euler(), quat = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+    this.reach = q.treeNear; const r = rng(42), e = new THREE.Euler(), quat = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
     const add = (x: number, z: number, k: number, size: number, flower: number) => {
       quat.setFromEuler(e.set((r() - 0.5) * 0.05, r() * 6.283, (r() - 0.5) * 0.05)); s.set(size * (0.9 + r() * 0.2), size, size * (0.9 + r() * 0.2));
       this.items[k]!.push({ x, z, m: new THREE.Matrix4().compose(p.set(x, 0.05, z), quat, s), tint: Math.floor(r() * 3), flower });
@@ -129,17 +129,20 @@ export class Trees {
 
   setSeason(s: Season) { this.season = s; this.last.x = 1e9; }
 
+  /** For a still picture: every tree in view gets its best shape. */
+  sharp(on: boolean) { this.reach = on ? 130 : this.q.treeNear; this.last.x = 1e9; }
+
   update(cam: THREE.Vector3) {
     if (Math.hypot(cam.x - this.last.x, cam.z - this.last.z) < 8 && Math.abs(cam.y - this.last.y) < 15) return;
-    this.last.copy(cam); const c = new THREE.Color(), m = new THREE.Matrix4(), v = new THREE.Vector3(), R = this.q.treeNear;
+    this.last.copy(cam); const c = new THREE.Color(), m = new THREE.Matrix4(), v = new THREE.Vector3(), R = this.reach, eye = cam.y < 40, end = eye && this.q.mobile ? 430 : 1e9;
     KINDS.forEach((k, i) => {
       const tiers = this.tiers[i]!, bare = this.season === 'winter' && k.leaf !== 'needle' && i !== 5, n = [0, 0, 0], tints = this.season === 'summer' ? k.summer : k.fall, near = i === 5 ? R * 0.45 : R;
       if (!(i === 5 && cam.y > 220)) for (const t of this.items[i]!) {
-        const d = Math.hypot(t.x - cam.x, t.z - cam.z, cam.y), l = d < near ? 0 : d < near * 3.4 ? 1 : 2, tier = tiers[l]!, at = n[l]!++;
+        const d = Math.hypot(t.x - cam.x, t.z - cam.z, cam.y); if (d > end) continue; const l = d < near ? 0 : d < near * 3.4 ? 1 : 2, tier = tiers[l]!, at = n[l]!++;
         c.set(t.flower && this.season === 'summer' ? FLOWER[t.flower - 1]! : tints[t.tint]!).multiplyScalar(i === 3 ? 1.5 : 1.75);
         m.copy(t.m); if (tier.scale !== 1) m.scale(v.setScalar(tier.scale)); tier.leaf.setMatrixAt(at, m); tier.leaf.setColorAt(at, c); tier.wood?.setMatrixAt(at, m);
       }
-      tiers.forEach((t, l) => { t.leaf.count = n[l]!; t.leaf.visible = !bare && n[l]! > 0; t.leaf.instanceMatrix.needsUpdate = true; if (t.leaf.instanceColor) t.leaf.instanceColor.needsUpdate = true; if (t.wood) { t.wood.count = n[l]!; t.wood.visible = n[l]! > 0; t.wood.instanceMatrix.needsUpdate = true; } });
+      tiers.forEach((t, l) => { if (l === 2) { t.leaf.castShadow = !eye; if (t.wood) t.wood.castShadow = !eye; } t.leaf.count = n[l]!; t.leaf.visible = !bare && n[l]! > 0; t.leaf.instanceMatrix.needsUpdate = true; if (t.leaf.instanceColor) t.leaf.instanceColor.needsUpdate = true; if (t.wood) { t.wood.count = n[l]!; t.wood.visible = n[l]! > 0; t.wood.instanceMatrix.needsUpdate = true; } });
     });
   }
 }

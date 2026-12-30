@@ -12,6 +12,8 @@ export interface Building {
   g?: [number, number, number];
   /** front door: x, wall z */
   d?: [number, number];
+  /** roof of each wing in w, measured by laser scan: eave and ridge height, ridge along x (0) or z (1), gable (0), hip (1) or flat (2) */
+  o?: ([eave: number, top: number, axis: number, kind: number] | 0)[];
   /** county assessor records */
   f?: Facts;
   /** recorded sales, newest first: date, price */
@@ -41,6 +43,8 @@ export interface PlaceData {
   signs: [number, number, string, number, string, number][];
   lamps: [number, number, number][]; signals: [number, number][]; cross: [number, number, number, number][];
   labels: [string, string, number, number][]; listings: Listing[];
+  /** yard pieces: index into YARD in props.ts, x, z, turn, width; and rows of utility poles (x, z, turn) that wires join */
+  yard?: [number, number, number, number, number][]; wires?: [number, number, number][][];
 }
 
 export interface PlaceInfo { id: string; name: string; town: string; blurb: string; x: number; z: number; half: number }

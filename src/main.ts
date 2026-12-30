@@ -289,8 +289,8 @@ async function start() {
   /** A picture of the front of a house, large enough to print. */
   function still(b: Building): string {
     const cam = new THREE.PerspectiveCamera(42, 16 / 9, 0.3, 3000), W = 1600, H = 900, size = renderer.getSize(new THREE.Vector2()), f = front(b), [tx, tz] = world(b, 0, f - 2), [cx, cz] = bestSpot(place!, b, tx, tz, [16, 19, 13], [5, -5, 8, -8, 2, -2]), peek = shared.uPeek.value, w = peek.w;
-    renderer.setPixelRatio(1); renderer.setSize(W, H, false); cam.position.set(cx, 3, cz); cam.lookAt(tx, 2.6, tz); cam.updateMatrixWorld(); place!.update(0, cam.position, sky.night); sky.follow(new THREE.Vector3(tx, 0, tz), 45); sky.refresh(); peek.w = 0; renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam);
-    const c = h('canvas', { width: W, height: H }) as HTMLCanvasElement; c.getContext('2d')!.drawImage(canvas, 0, 0); peek.w = w; renderer.setPixelRatio(ratio); renderer.setSize(size.x, size.y, false); shadowDirty = 3; return c.toDataURL('image/jpeg', 0.86);
+    renderer.setPixelRatio(1); renderer.setSize(W, H, false); cam.position.set(cx, 3, cz); cam.lookAt(tx, 2.6, tz); cam.updateMatrixWorld(); place!.sharp(true); place!.update(0, cam.position, sky.night); sky.follow(new THREE.Vector3(tx, 0, tz), 45); sky.refresh(); peek.w = 0; renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam);
+    const c = h('canvas', { width: W, height: H }) as HTMLCanvasElement; c.getContext('2d')!.drawImage(canvas, 0, 0); place!.sharp(false); peek.w = w; renderer.setPixelRatio(ratio); renderer.setSize(size.x, size.y, false); shadowDirty = 3; return c.toDataURL('image/jpeg', 0.86);
   }
 
   // Search every sample home and fly from match to match
