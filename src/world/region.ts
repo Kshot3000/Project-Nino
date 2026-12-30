@@ -18,9 +18,9 @@ export class Region {
       const mat = m.region.clone(); mat.onBeforeCompile = m.region.onBeforeCompile; mat.customProgramCacheKey = m.region.customProgramCacheKey; mat.color.set(color);
       const x = new THREE.Mesh(g, mat); x.renderOrder = order; x.receiveShadow = true; x.frustumCulled = false; x.position.y = -0.3; this.group.add(x); return x;
     };
-    layer(new THREE.CircleGeometry(24000, 48).rotateX(-Math.PI / 2), '#aab08a', -60);
-    data.towns.forEach((t, i) => layer(shapes(t.shape), ['#7fa04c', '#9aa957', '#6f9a50', '#8ea650'][i]!, -59));
-    layer(shapes(data.green), '#6f9c45', -58); layer(shapes(data.water), '#4b8fae', -57);
+    layer(new THREE.CircleGeometry(24000, 48).rotateX(-Math.PI / 2), '#7d8362', -60);
+    data.towns.forEach((t, i) => layer(shapes(t.shape), ['#667f41', '#76873f', '#5c7c40', '#6e8238'][i]!, -59));
+    layer(shapes(data.green), '#567a36', -58); layer(shapes(data.water), '#4b8fae', -57);
     const colors: Record<string, string> = { residential: '#9b9c98', tertiary: '#8d8e8c', secondary: '#838583', primary: '#7b7d7c', motorway: '#76797a', rail: '#6c625a' };
     ['residential', 'tertiary', 'secondary', 'primary', 'motorway', 'rail'].forEach((c, i) => { if (data.lines[c]) layer(ribbons(data.lines[c]!, WIDTH[c]!), colors[c]!, -56 + i); });
     layer(outline(data.towns.map((t) => t.shape), 26), '#ffffff', -49);

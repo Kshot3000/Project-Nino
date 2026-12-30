@@ -151,3 +151,8 @@ if __name__ == "__main__":
     for c in CFG["places"]:
         if not want or c["id"] in want:
             merge(c)
+    # Every sample home in one small file, for searching across neighborhoods
+    every = [{"place": c["id"], "town": c["town"], "i": i, **{k: li[k] for k in ("street", "price", "beds", "baths", "sqft", "near")}}
+             for c in CFG["places"] for i, li in enumerate(json.loads((ROOT / f"public/data/{c['id']}.json").read_text())["listings"])]
+    (ROOT / "public/data/homes.json").write_text(json.dumps(every, separators=(",", ":")))
+    print(f"homes.json: {len(every)} sample homes")

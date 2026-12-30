@@ -126,8 +126,8 @@ export class Place {
 
   constructor(readonly data: PlaceData, private m: Materials, q: Quality, trainStation: boolean, models: TreeModels | null, props: Models) {
     const d = data, g = this.group, r = rng(d.buildings.length); g.position.set(d.x, 0, d.z);
-    this.lawn = flat(d.lawn, Y.lawn, 4, m.lawn);
-    g.add(this.lawn, flat(d.road, Y.road, 6, m.road), flat(d.walk, Y.walk, 3, m.walk), flat(d.drive, Y.drive, 6, m.drive), flat(d.pitch, Y.pitch, 4, m.pitch), flat(d.water, Y.water, 1, m.water), flat(d.ballast, Y.ballast, 1.5, m.ballast));
+    this.lawn = flat(d.lawn, Y.lawn, 1.6, m.lawn);
+    g.add(this.lawn, flat(d.road, Y.road, 3, m.road), flat(d.walk, Y.walk, 2.5, m.walk), flat(d.drive, Y.drive, 3, m.drive), flat(d.pitch, Y.pitch, 4, m.pitch), flat(d.water, Y.water, 1, m.water), flat(d.ballast, Y.ballast, 1.5, m.ballast));
     const add = (geo: THREE.BufferGeometry, mat: THREE.Material, cast = false) => { const x = new THREE.Mesh(geo, mat); x.receiveShadow = true; x.castShadow = cast; g.add(x); return x; };
     add(curbs(d.curb, d.half), m.trim); add(markings(d), m.paint);
     this.tracks = d.lines.map(([name, cls, p]) => ({ name, cls, t: new Track(p) })).filter((x) => x.t.length > 20);

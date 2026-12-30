@@ -11,7 +11,7 @@ export const shared = {
 
 type Shader = THREE.WebGLProgramParametersWithUniforms;
 const UNIFORMS = 'uniform float uTime,uNight,uSnow;uniform vec3 uSun,uSunColor;uniform vec4 uPeek;\n';
-const NOISE = `
+export const NOISE = `
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 `;
@@ -43,8 +43,14 @@ const peek = (s: Shader) => {
       if(uPeek.w*(1.-smoothstep(r*.8,r,length(q-b*t)))*step(t,L-6.)>h21(gl_FragCoord.xy*.73)) discard; }`);
 };
 
+/** Mixes the photo with a turned, larger copy of itself, so the eye finds no repeating tile. The photos sit around 0.5. */
+const UNTILE = `#ifdef USE_MAP
+  { vec2 q=mat2(.8,.6,-.6,.8)*vMapUv*.47+.31; vec3 a=texture2D(map,vMapUv).rgb,b=texture2D(map,q).rgb;
+    diffuseColor.rgb*=mix(a,b,smoothstep(.3,.7,vn(vWP.xz*.55)))*2.; }
+#endif`;
 /** Break up the repeat of a ground texture with slow colour changes in world space. */
-const ground = (amount: number, extra = '') => (s: Shader) => {
+const ground = (amount: number, extra = '', scan = false) => (s: Shader) => {
+  if (scan) s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', UNTILE);
   s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
     { float a=vn(vWP.xz*.045),b=vn(vWP.xz*.31+7.),c=vn(vWP.xz*1.9);
       diffuseColor.rgb*=1.+(${amount.toFixed(2)})*((a-.5)*1.1+(b-.5)*.8+(c-.5)*.4); ${extra} }`);
@@ -83,6 +89,9 @@ export interface Materials {
   model: THREE.MeshStandardMaterial; region: THREE.MeshStandardMaterial; surfaces: Surfaces;
 }
 
+/** Mown bluegrass in linear light. The blades of grass use the same colour. */
+export const LAWN = new THREE.Color(0.088, 0.148, 0.032);
+
 export function makeMaterials(): Materials {
   const s = makeSurfaces();
   const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...o });
@@ -116,19 +125,24 @@ export function makeMaterials(): Materials {
   return {
     surfaces: s,
     wall: patch(std({ map: s.siding.map, normalMap: s.siding.normalMap, normalScale: n(0.7), vertexColors: true, roughness: 0.75 }), 'wall'),
-    brick: patch(std({ map: s.brick.map, normalMap: s.brick.normalMap, normalScale: n(0.9), vertexColors: true }), 'wall'),
+    brick: patch(std({ map: s.brick.map, normalMap: s.brick.normalMap, normalScale: n(1), vertexColors: true, roughness: 0.95 }), 'brick', (sh) => {
+      // The photo's red says brick or mortar, so each house's colour goes on the bricks alone. Every brick is a little different.
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '').replace('#include <color_fragment>', `
+        { vec3 t=texture2D(map,vMapUv).rgb; float slow=vn(vWP.xz*.5+vWP.y*.7); vec3 face=vColor.rgb*(.78+.5*pow(t.g*2.,1.6))*(.9+.2*slow);
+          float grey=dot(face,vec3(.33)); face=mix(vec3(grey),face,.86); diffuseColor.rgb=mix(vec3(.33,.31,.28)*t.g*2.,face,t.r); }`);
+    }),
     roof: patch(std({ map: s.shingle.map, normalMap: s.shingle.normalMap, normalScale: n(1), vertexColors: true, roughness: 0.95 }), 'roof', ground(0.25)),
     trim: patch(std({ vertexColors: true, roughness: 0.6 }), 'trim'),
     glass,
     glow: patch(std({ color: 0xfff2d8, roughness: 0.4 }), 'glow', (sh) => {
       sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vec3(1.,.74,.42)*uNight*7.;');
     }),
-    road: patch(std({ map: s.asphalt.map, normalMap: s.asphalt.normalMap, normalScale: n(0.5), color: 0xb9babd }), 'road', ground(0.32), 0.35),
-    walk: patch(std({ map: s.concrete.map, normalMap: s.concrete.normalMap, normalScale: n(0.6), color: 0xe8e4da }), 'road', ground(0.2), 0.7),
-    drive: patch(std({ map: s.asphalt.map, normalMap: s.asphalt.normalMap, normalScale: n(0.4), color: 0xe9e4da }), 'road', ground(0.34), 0.6),
-    lawn: patch(std({ map: s.grass.map, normalMap: s.grass.normalMap, normalScale: n(0.4), color: new THREE.Color(1.55, 1.5, 1.35), roughness: 1 }), 'lawn', ground(0.42,
-      'float st=smoothstep(-.25,.25,sin(vWP.x*3.4+sin(vWP.z*.03)*2.)); diffuseColor.rgb*=mix(.95,1.06,st); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.22,1.06,.8),smoothstep(.55,.8,a)*.6);')),
-    pitch: patch(std({ map: s.grass.map, color: 0xd6c39a, roughness: 1 }), 'lawn2', ground(0.3)),
+    road: patch(std({ map: s.asphalt.map, normalMap: s.asphalt.normalMap, normalScale: n(0.8), color: 0x7a7872, roughness: 0.92 }), 'scan', ground(0.3, '', true), 0.35),
+    walk: patch(std({ map: s.concrete.map, normalMap: s.concrete.normalMap, normalScale: n(0.7), color: 0xb7b2a7, roughness: 0.95 }), 'scan', ground(0.26, '', true), 0.7),
+    drive: patch(std({ map: s.asphalt.map, normalMap: s.asphalt.normalMap, normalScale: n(0.8), color: 0x66645f, roughness: 0.9 }), 'scan', ground(0.36, '', true), 0.6),
+    lawn: patch(std({ map: s.grass.map, normalMap: s.grass.normalMap, normalScale: n(0.9), color: LAWN, roughness: 1 }), 'lawn', ground(0.3,
+      'float st=smoothstep(-.25,.25,sin(vWP.x*3.4+sin(vWP.z*.03)*2.)); diffuseColor.rgb*=mix(.975,1.025,st); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.3,1.06,.8),smoothstep(.5,.85,a)*.5);', true)),
+    pitch: patch(std({ map: s.grass.map, color: 0x9a8157, roughness: 1 }), 'lawn2', ground(0.3, '', true)),
     water: patch(std({ color: 0x2b5a66, roughness: 0.08, metalness: 0.2, envMapIntensity: 1.4 }), 'water', (sh) => {
       sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `
         { vec2 q=vWP.xz*.9; float e=.1,t=uTime*.6; float a=vn(q+t)+vn(q*2.3-t);

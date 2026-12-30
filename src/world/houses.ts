@@ -6,11 +6,11 @@ import type { Prop } from './props';
 import type { Materials } from './materials';
 
 const SIDING = ['#f4f1ea', '#e9e2d3', '#cfd6d8', '#a9b7bf', '#b9c2ae', '#d9cbb2', '#8d9ba3', '#f0ead8', '#c8b79c', '#75838c'].map(rgb);
-const BRICK = ['#c4775c', '#a95a45', '#d19a77', '#b98a70', '#8f4d3e', '#d8b594', '#c98d6d'].map(rgb);
+const BRICK = ['#a4604a', '#8f4b3a', '#b17f61', '#9c7560', '#7a4135', '#bb9a7c', '#a8745a'].map(rgb);
 const ROOF = ['#6b6660', '#57534f', '#7b6a5a', '#4a4b50', '#83766a', '#5d4f47'].map(rgb);
 const DOOR = ['#8c2f26', '#1f3b4d', '#2d2a28', '#29523f', '#6b3f22', '#d7a339', '#f2efe8'].map(rgb);
 const SHUTTER = ['#23303a', '#2f4a3c', '#5a2724', '#2b2b2d', '#3c4f63'].map(rgb);
-const WHITE = rgb('#f3f1ec'), CREAM = rgb('#e6dfcf'), STONE = rgb('#b7b1a5'), DARK = rgb('#34363a');
+const WHITE = rgb('#f3f1ec'), CREAM = rgb('#e6dfcf'), STONE = rgb('#b7b1a5'), DARK = rgb('#34363a'), TAN = rgb('#8d7a64');
 
 interface Kit { wall: Batch; brick: Batch; roof: Batch; trim: Batch; glass: Batch; glow: Batch; metal(): Batch }
 export type Shrub = [x: number, z: number, size: number, flower: number];
@@ -190,7 +190,7 @@ function house(k: Kit, b: Building, seed: number, older: boolean, lite: boolean,
       shrubs.push([b.x + u * c + z * s, b.z - u * s + z * c, 0.6 + r() * 0.5, r() < 0.28 ? 1 + Math.floor(r() * 3) : 0]);
     }
   }
-  if (b.g) { const c = r() < 0.8 ? WHITE : door, [kind, w] = GARAGE(b.g[2]); garageDoor(k, { axis: 'x', at: b.g[1], out: 1, a: 0, b: 0 }, b.g[0], b.g[2], c, frame, 0.02); hang(doors, b, kind, b.g[0], 0.02, b.g[1], w, c); }
+  if (b.g) { const gc = r(), c = gc < 0.62 ? WHITE : gc < 0.8 ? CREAM : gc < 0.92 ? TAN : DARK, [kind, w] = GARAGE(b.g[2]); garageDoor(k, { axis: 'x', at: b.g[1], out: 1, a: 0, b: 0 }, b.g[0], b.g[2], c, frame, 0.02); hang(doors, b, kind, b.g[0], 0.02, b.g[1], w, c); }
   if (r() < 0.5) {
     const m = list[main]!, x = m.r[0] + (m.r[2] - m.r[0]) * (r() < 0.5 ? 0.2 : 0.8), z = (m.r[1] + m.r[3]) / 2 - 0.8, top = m.eave + m.rise + 0.9;
     k.brick.box(x - 0.45, m.eave, z - 0.4, x + 0.45, top, z + 0.4, brick); k.trim.box(x - 0.52, top, z - 0.47, x + 0.52, top + 0.12, z + 0.47, STONE, '');
