@@ -6,6 +6,7 @@ import { Batch, rgb, type V3 } from './batch';
 import { buildHouses } from './houses';
 import type { Materials } from './materials';
 import { textTexture } from './textures';
+import { Props, type Models, type Prop } from './props';
 import { Trees, type TreeModels } from './trees';
 
 const Y = { lawn: 0.1, road: 0, walk: 0.13, drive: 0.115, pitch: 0.11, water: -0.35, ballast: 0.16 };
@@ -120,10 +121,10 @@ export interface Ray { o: THREE.Vector3; d: THREE.Vector3 }
 
 export class Place {
   readonly group = new THREE.Group(); readonly tracks: { name: string; cls: string; t: Track }[];
-  private trees: Trees; private moving: { t: Track; d: number; v: number; dir: 1 | -1 }[] = []; private movers?: THREE.InstancedMesh; private train?: { m: THREE.InstancedMesh; t: Track; d: number };
+  private trees: Trees; private moving: { t: Track; d: number; v: number; dir: 1 | -1; p?: Prop }[] = []; private fleet: Prop[] = []; private doors: Prop[]; private simple: THREE.InstancedMesh[] = []; private props: Props; private reach: number; private train?: { m: THREE.InstancedMesh; t: Track; d: number };
   private lampGlow?: THREE.Points; private pools?: THREE.Mesh; readonly lawn: THREE.Mesh; private own: THREE.Texture[] = [];
 
-  constructor(readonly data: PlaceData, private m: Materials, q: Quality, trainStation: boolean, models: TreeModels | null) {
+  constructor(readonly data: PlaceData, private m: Materials, q: Quality, trainStation: boolean, models: TreeModels | null, props: Models) {
     const d = data, g = this.group, r = rng(d.buildings.length); g.position.set(d.x, 0, d.z);
     this.lawn = flat(d.lawn, Y.lawn, 4, m.lawn);
     g.add(this.lawn, flat(d.road, Y.road, 6, m.road), flat(d.walk, Y.walk, 3, m.walk), flat(d.drive, Y.drive, 6, m.drive), flat(d.pitch, Y.pitch, 4, m.pitch), flat(d.water, Y.water, 1, m.water), flat(d.ballast, Y.ballast, 1.5, m.ballast));
@@ -132,6 +133,7 @@ export class Place {
     this.tracks = d.lines.map(([name, cls, p]) => ({ name, cls, t: new Track(p) })).filter((x) => x.t.length > 20);
     const older = ['downtown-palatine', 'arlington-heights', 'mount-prospect'].includes(d.id), h = buildHouses(d.buildings, d.half, m, q, older, d.id.length * 1009);
     g.add(h.group); this.trees = new Trees(d.trees, h.shrubs, m, q, models); g.add(this.trees.group);
+    this.doors = h.doors; this.reach = q.mobile ? 45 : 110; this.props = new Props(props, [...props.keys()], q.mobile ? 24 : 90); g.add(this.props.group);
     this.furniture(r); this.rails(trainStation); this.cars(r, q);
   }
 
@@ -190,15 +192,12 @@ export class Place {
     const spots: [number, number, number][] = [];
     for (const b of this.data.buildings) if (b.k === 'h' && b.g && r() < 0.42) { const c = Math.cos(b.r), s = Math.sin(b.r), u = b.g[0] + (b.g[2] > 4 ? (r() < 0.5 ? -1.1 : 1.1) : 0), v = b.g[1] + 3.4 + r() * 1.5; spots.push([b.x + u * c + v * s, b.z - u * s + v * c, b.r + (r() < 0.7 ? Math.PI : 0)]); }
     for (const { t, cls } of this.tracks) if (cls === 'residential') for (let s = 18; s < t.length - 18; s += 13) if (r() < 0.1) { const p = t.sample(s), side = r() < 0.5 ? 1 : -1; spots.push([p.x + Math.cos(p.a) * 3.1 * side, p.z - Math.sin(p.a) * 3.1 * side, p.a + (side > 0 ? Math.PI : 0)]); }
-    const mat = new THREE.Matrix4(), col = new THREE.Color();
-    for (const suv of [true, false]) {
-      const mine = spots.filter((_, i) => (i % 5 < 3) === suv), im = new THREE.InstancedMesh(carGeometry(suv), this.m.car, mine.length || 1); im.count = mine.length;
-      mine.forEach(([x, z, a], i) => { im.setMatrixAt(i, mat.makeRotationY(a).setPosition(x, 0.02 + (this.nearRoad(x, z) ? 0 : 0.11), z)); im.setColorAt(i, col.set(pick(r, PAINT))); });
-      im.castShadow = im.receiveShadow = true; this.group.add(im);
-    }
+    const color = () => new THREE.Color(pick(r, PAINT)), kind = () => { const k = r(); return k < 0.4 ? 'suv' : k < 0.75 ? 'sedan' : k < 0.88 ? 'minivan' : 'pickup'; };
+    for (const [x, z, a] of spots) this.fleet.push({ kind: kind(), x, y: 0.02 + (this.nearRoad(x, z) ? 0 : 0.11), z, a, w: 1, color: color() });
     const lanes = this.tracks.filter((t) => t.t.length > 180 && ['residential', 'tertiary', 'secondary', 'primary'].includes(t.cls)), n = lanes.length ? (q.mobile ? 10 : 22) : 0;
     for (let i = 0; i < n; i++) { const l = i % 3 ? (lanes.filter((x) => x.cls !== 'residential')[i % Math.max(1, lanes.filter((x) => x.cls !== 'residential').length)] ?? pick(r, lanes)) : pick(r, lanes); this.moving.push({ t: l.t, d: r() * l.t.length, v: l.cls === 'residential' ? 8 : 13, dir: r() < 0.5 ? 1 : -1 }); }
-    if (n) { this.movers = new THREE.InstancedMesh(carGeometry(false), this.m.car, n); this.movers.frustumCulled = false; this.movers.castShadow = true; for (let i = 0; i < n; i++) this.movers.setColorAt(i, col.set(pick(r, PAINT))); this.group.add(this.movers); }
+    for (let i = 0; i < n; i++) { const p: Prop = { kind: kind(), x: 0, y: 0.02, z: 0, a: 0, w: 1, color: color() }; this.moving[i]!.p = p; this.fleet.push(p); }
+    for (const suv of [false, true]) { const im = new THREE.InstancedMesh(carGeometry(suv), this.m.car, this.fleet.length || 1); im.count = 0; im.frustumCulled = false; im.castShadow = im.receiveShadow = true; im.setColorAt(0, new THREE.Color(1, 1, 1)); this.group.add(im); this.simple.push(im); }
   }
   private nearRoad(x: number, z: number) { return this.tracks.some((t) => t.cls === 'residential' && t.t.nearest(x, z).off < 4.2); }
 
@@ -206,11 +205,15 @@ export class Place {
 
   update(dt: number, cam: THREE.Vector3, night: number) {
     const local = cam.clone().sub(this.group.position), mat = new THREE.Matrix4(); this.trees.update(local);
-    this.moving.forEach((c, i) => {
+    this.moving.forEach((c) => {
       c.d += c.v * dt * c.dir; if (c.d < 0 || c.d > c.t.length) c.dir = c.d < 0 ? 1 : -1;
-      const p = c.t.sample(c.d), a = p.a + (c.dir < 0 ? Math.PI : 0); this.movers!.setMatrixAt(i, mat.makeRotationY(a).setPosition(p.x - Math.cos(a) * 1.75, 0.02, p.z + Math.sin(a) * 1.75));
+      const p = c.t.sample(c.d), a = p.a + (c.dir < 0 ? Math.PI : 0); Object.assign(c.p!, { x: p.x - Math.cos(a) * 1.75, z: p.z + Math.sin(a) * 1.75, a });
     });
-    if (this.movers) this.movers.instanceMatrix.needsUpdate = true;
+    // Detailed models close by, simple shapes further off
+    const R = this.reach, P = this.props, near = (p: Prop) => Math.hypot(p.x - local.x, local.y, p.z - local.z) < R, count = [0, 0]; P.begin();
+    for (const p of this.doors) if (near(p)) P.put(p);
+    for (const p of this.fleet) if (!near(p) || !P.put(p)) { const k = p.kind === 'sedan' ? 0 : 1, im = this.simple[k]!; im.setMatrixAt(count[k]!, mat.makeRotationY(p.a).setPosition(p.x, p.y, p.z)); im.setColorAt(count[k]!, p.color); count[k]!++; }
+    P.end(); this.simple.forEach((im, k) => { im.count = count[k]!; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; });
     if (this.train) { const t = this.train, L = t.t.length + 700; t.d = (t.d + dt * 17) % L; for (let i = 0; i < 6; i++) { const s = t.d - i * 25.8, ok = s > 0 && s < t.t.length, p = t.t.sample(s); t.m.setMatrixAt(i, ok ? mat.makeRotationY(p.a).setPosition(p.x, 0.36, p.z) : mat.makeScale(0, 0, 0)); } t.m.instanceMatrix.needsUpdate = true; }
     if (this.lampGlow) { (this.lampGlow.material as THREE.PointsMaterial).opacity = night * 0.8; this.lampGlow.visible = night > 0.02; }
     if (this.pools) { (this.pools.material as THREE.MeshBasicMaterial).opacity = night * 0.3; this.pools.visible = night > 0.02; }
@@ -254,7 +257,7 @@ export class Place {
     return best;
   }
 
-  dispose() { this.group.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) o.geometry.dispose(); if (o instanceof THREE.InstancedMesh) o.dispose(); }); this.own.forEach((t) => t.dispose()); this.group.removeFromParent(); }
+  dispose() { this.props.dispose(); this.group.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) o.geometry.dispose(); if (o instanceof THREE.InstancedMesh) o.dispose(); }); this.own.forEach((t) => t.dispose()); this.group.removeFromParent(); }
 }
 
 const boxes = new WeakMap<Building, [number, number, number, number][]>();

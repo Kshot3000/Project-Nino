@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { modelBytes } from './models';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { newLoader, unpacked } from './props';
 import type { Quality, Season } from '../types';
 import { rng } from '../util';
 import type { Materials } from './materials';
@@ -88,15 +87,13 @@ const FILES: [file: string, scale: number][] = [['maple', 0.84], ['oak', 0.84], 
 /** The modelled trees. If any of them can't load, the site keeps using the generated ones. */
 export async function loadTrees(mats: Materials): Promise<TreeModels | null> {
   try {
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    // Plain image loading, since some hosts block fetching the blob addresses the default loader uses.
-    loader.register((p) => { (p as unknown as { textureLoader: THREE.TextureLoader }).textureLoader = new THREE.TextureLoader(); return { name: 'plain-images' }; });
+    const loader = newLoader();
     return await Promise.all(FILES.map(async ([file, scale]) => {
       const { scene } = await loader.parseAsync(await modelBytes(`trees/${file}`), ''); scene.updateMatrixWorld(true);
       const leafMats = new Map<THREE.Texture, THREE.Material>(), part = (which: string): Part => {
         const out: Partial<Part> = { scale };
         scene.getObjectByName(`${file}_${which}`)!.traverse((o) => {
-          if (!(o instanceof THREE.Mesh)) return; const src = o.material as THREE.MeshStandardMaterial, g = (o.geometry as THREE.BufferGeometry).clone().applyMatrix4(o.matrixWorld); if (!src.map) throw new Error(`${file}: no texture`);
+          if (!(o instanceof THREE.Mesh)) return; const src = o.material as THREE.MeshStandardMaterial, g = unpacked(o); if (!src.map) throw new Error(`${file}: no texture`);
           let m = leafMats.get(src.map); if (!m) leafMats.set(src.map, (m = src.name === 'leaf' ? mats.leafFrom(src.map) : mats.barkFrom(src.map, src.normalMap)));
           if (src.name === 'leaf') { out.leaf = g; out.leafMat = m; } else { out.wood = g; out.woodMat = m; }
         });

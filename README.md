@@ -17,9 +17,12 @@ There is no server and no paid service. The build is plain files.
 
 | Real | Generated | Invented |
 | --- | --- | --- |
-| Streets, rail, parks, water | Colors, windows, doors, roof shapes | Listing prices |
+| Streets, rail, parks, water | Colors, windows, doors, roof shapes (brick or siding follows county records) | Listing prices |
 | Building outlines and heights | Trees, driveways, cars, yard details | Beds, baths and sizes of listings |
-| Addresses, school, park and station names | | Interiors |
+| Addresses, school, park and station names | | Interiors, descriptions, open houses |
+| Home facts and recorded sales on homes that aren't listed | | |
+
+Home facts (size, rooms, year, lot) and past sales are real, from the Cook County Assessor, wherever the record's address matches a house. They are kept apart from the invented listings.
 
 Listings are samples and the site labels them so. They show a street name but no house number, because the homes are not for sale.
 
@@ -29,6 +32,19 @@ Listings are samples and the site labels them so. They show a street name but no
 2. `pip install -r tools/requirements.txt`
 3. `python tools/fetch_overture.py` (once; about 400 MB of temporary data goes to `.cache/`)
 4. `python tools/build_data.py region <id>`
+5. `python tools/county.py <id>` adds home facts and sales. Always run it after `build_data.py`, which starts the file afresh.
+
+## Make it a realtor's site
+
+Edit `public/agent.json`: name, title, brokerage, phone, email, color and the address of a square photo. Set `demo` to `false` to go live.
+
+- While `demo` is true, visitors see "Make it yours", and the contact form shows what would arrive without sending anything.
+- With `demo` off, the form posts JSON to the address in `leads`. With `leads` empty, it opens the visitor's email app, addressed to `email`.
+
+To put it inside another site, use a frame: `<iframe src="explore/#winston-park"></iframe>`.
+
+- `#winston-park` or `#palatine` opens a neighborhood or a town. `?home=2#winston-park` opens the third listing. `?find=100 main#downtown-palatine` finds an address.
+- On the same domain, or with `?embed`, the title and contact form are left out. Instead the page around it receives `{type: 'nino:contact', home: {place, index, street, price}}` by `postMessage`. `home` is null for a general question, and `index` and `price` are null for a home that isn't listed.
 
 ## Connect real listings
 
@@ -39,11 +55,12 @@ Each neighborhood file has a `listings` array in the shape of `Listing` in `src/
 - `src/main.ts`: what the visitor sees and does
 - `src/camera.ts`: one camera for flying, walking and driving
 - `src/world/`: the towns, streets, houses, trees, sky and interiors
-- `public/models/`: tree models made for this project (see the README there)
+- `public/models/`: tree, car, door and room models made for this project (see the README there)
 - `tools/`: scripts that turn open map data into `public/data`
 
 ## Data and licenses
 
 - Map data: [Overture Maps](https://docs.overturemaps.org/attribution/), including © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL) and Microsoft building footprints. Keep the credit line on the page.
 - Heights: USGS lidar. Addresses: US DOT National Address Database. Both are public domain.
+- Home facts and sales: [Cook County Assessor's Office](https://datacatalog.cookcountyil.gov/) open data (parcel sales, improvement characteristics, addresses, parcel universe). Buyer, seller and owner names are never downloaded.
 - Font: Overpass (SIL Open Font License).

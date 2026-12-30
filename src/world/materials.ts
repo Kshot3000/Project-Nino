@@ -77,6 +77,8 @@ export interface Materials {
   drive: THREE.MeshStandardMaterial; lawn: THREE.MeshStandardMaterial; pitch: THREE.MeshStandardMaterial; water: THREE.MeshStandardMaterial;
   ballast: THREE.MeshStandardMaterial; paint: THREE.MeshStandardMaterial; bark: THREE.MeshStandardMaterial; metal: THREE.MeshStandardMaterial;
   leaf: Record<'broad' | 'needle' | 'small', THREE.MeshStandardMaterial>; car: THREE.MeshStandardMaterial;
+  /** gives a loaded model the site's snow and shared light */
+  dress(m: THREE.MeshStandardMaterial): THREE.Material;
   leafFrom(t: THREE.Texture): THREE.Material; barkFrom(map: THREE.Texture, normalMap: THREE.Texture | null): THREE.Material;
   model: THREE.MeshStandardMaterial; region: THREE.MeshStandardMaterial; surfaces: Surfaces;
 }
@@ -143,6 +145,6 @@ export function makeMaterials(): Materials {
     }),
     model: patch(std({ vertexColors: true, roughness: 0.85 }), 'model'),
     leaf: { broad: leafFrom(leafTexture('broad')), needle: leafFrom(leafTexture('needle')), small: leafFrom(leafTexture('small')) },
-    leafFrom, barkFrom: (map, normalMap) => patch(std({ map, normalMap, vertexColors: true, roughness: 1 }), 'bark', peek, 0.7),
+    dress: (x) => patch(x, 'dress', undefined, 0.8), leafFrom, barkFrom: (map, normalMap) => patch(std({ map, normalMap, vertexColors: true, roughness: 1 }), 'bark', peek, 0.7),
   };
 }

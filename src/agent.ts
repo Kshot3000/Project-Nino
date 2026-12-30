@@ -12,6 +12,9 @@ export interface Agent {
 }
 export interface Lead { home: string; name: string; contact: string; want: string; message: string; seen: string[]; rooms: string[] }
 
+/** Shown inside a realtor's own site. That site has the header and contact form, so this page leaves them out. */
+export const embedded = (() => { if (new URLSearchParams(location.search).has('embed')) return true; try { return window.parent !== window && window.parent.location.origin === location.origin; } catch { return false; } })();
+
 const KEY = 'living-neighborhood-agent';
 const BLANK: Agent = { demo: false, name: '', title: '', brokerage: '', phone: '', email: '', color: '#0b6b4f', photo: '', leads: '' };
 export let agent: Agent = BLANK;
@@ -47,6 +50,7 @@ export const face = () => (agent.photo ? h('img', { class: 'face', src: agent.ph
 
 /** The agent's card. It appears under the homes and on every listing. */
 export function agentCard(ask: () => void): HTMLElement {
+  if (embedded) return h('div', { class: 'agent-ask' }, h('button', { class: 'btn main', onclick: ask }, 'Contact the agent'));
   return h('section', { class: 'agent' }, face(), h('div', {}, h('b', {}, agent.name), h('span', {}, [agent.title, agent.brokerage].filter(Boolean).join(', '))),
     h('div', { class: 'two' }, h('button', { class: 'btn main', onclick: ask }, 'Contact'), agent.phone ? h('a', { class: 'btn', href: `tel:${agent.phone.replace(/[^+\d]/g, '')}` }, 'Call') : agent.demo ? h('button', { class: 'btn', onclick: openStudio }, 'Make it yours') : null));
 }

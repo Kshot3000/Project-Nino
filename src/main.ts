@@ -5,7 +5,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { N8AOPass } from 'n8ao';
-import { agentCard, loadAgent, onAgent, openContact } from './agent';
+import { agentCard, embedded, loadAgent, onAgent, openContact } from './agent';
 import { Rig, type Mode } from './camera';
 import { $, h } from './dom';
 import { monthly, story } from './story';
@@ -15,6 +15,7 @@ import { Grass } from './world/grass';
 import { Interior } from './world/interior';
 import { makeMaterials, shared } from './world/materials';
 import { Place, type Track } from './world/place';
+import { loadProps } from './world/props';
 import { Region } from './world/region';
 import { Sky } from './world/sky';
 import { loadTrees } from './world/trees';
@@ -42,7 +43,7 @@ async function start() {
   bar.value = 1; $('loadtext').textContent = 'Placing 76,000 buildings'; await new Promise((r) => setTimeout(r, 30));
   const region = new Region(info, mats, quality); scene.add(region.group);
 
-  const models = loadTrees(mats); await loadAgent();
+  const models = loadTrees(mats), props = loadProps(mats); await loadAgent();
 
   // Picture quality passes, on computers only
   let composer: EffectComposer | undefined, ao: N8AOPass | undefined;
@@ -107,13 +108,20 @@ async function start() {
     leavePlace(); const mine = ++ticket; where = p; crumbs(p.town, p.name); setHash(p.id); setPins([]); show(false, h('h2', {}, p.name), h('p', { class: 'small' }, 'Building the streets and homes…'));
     rig.bounds = { x: p.x, z: p.z, half: p.half, min: 28, max: 2600 };
     try {
-      const [data, trees] = await Promise.all([getJSON<PlaceData>(`./data/${p.id}.json`), models, rig.flyTo({ x: p.x, z: p.z, dist: 1500, yaw: 0.35, pitch: -0.75 }, time)]); if (mine !== ticket) return;
-      await new Promise((r) => setTimeout(r, 40)); place = new Place(data, mats, quality, ['Palatine', 'Arlington Heights', 'Mount Prospect'].includes(p.town), trees); place.setSeason(season); scene.add(place.group); region.clear(data, season); grass.reset();
+      const [data, trees, detail] = await Promise.all([getJSON<PlaceData>(`./data/${p.id}.json`), models, props, rig.flyTo({ x: p.x, z: p.z, dist: 1500, yaw: 0.35, pitch: -0.75 }, time)]); if (mine !== ticket) return;
+      await new Promise((r) => setTimeout(r, 40)); place = new Place(data, mats, quality, ['Palatine', 'Arlington Heights', 'Mount Prospect'].includes(p.town), trees, detail); place.setSeason(season); scene.add(place.group); region.clear(data, season); grass.reset();
       const pl = place; rig.collide = (x, z) => { const [a, b] = pl.pushOut(x - data.x, z - data.z); return [a + data.x, b + data.z]; };
       $('modes').hidden = false; $('find').hidden = false; photograph(pl); homes(); placePins(); shadowDirty = 3;
-      await rig.flyTo({ x: p.x, z: p.z + 40, dist: 520 * (innerWidth < 820 ? 1.2 : 1), yaw: 0.35, pitch: -0.56 }, 2.2);
+      await rig.flyTo({ x: p.x, z: p.z + 40, dist: 520 * (innerWidth < 820 ? 1.2 : 1), yaw: 0.35, pitch: -0.56 }, 2.2); if (mine === ticket) openLink();
     } catch (e) { console.error(e); if (mine === ticket) show(false, h('h2', {}, p.name), h('p', {}, 'This neighborhood didn’t load. Check your connection and try again.'), h('button', { class: 'btn main', onclick: () => void goPlace(p) }, 'Try again')); }
   }
+
+  /** Links can open one home (?home=2) or look up an address (?find=100 main), once. */
+  let linked = false; const openLink = () => {
+    if (linked || !place) return; linked = true; const n = params.get('home'), s = (params.get('find') ?? '').trim().toLowerCase();
+    if (n !== null && place.data.listings[+n]) openListing(+n);
+    else if (s) { const i = place.data.buildings.findIndex((b) => (b.n ?? '').toLowerCase().includes(s) || (b.t ?? '').toLowerCase().includes(s)); if (i >= 0) openHouse(i); else toast(`No match for “${params.get('find')!.trim()}” in ${where!.name}`); }
+  };
 
   const world = (b: Building, u: number, w: number): [number, number] => { const c = Math.cos(b.r), s = Math.sin(b.r); return [place!.data.x + b.x + u * c + w * s, place!.data.z + b.z - u * s + w * c]; };
   const front = (b: Building) => (b.w ? Math.max(...b.w.map((r) => r[3])) : 10);
@@ -141,7 +149,8 @@ async function start() {
     setPins([...d.listings.map((l, i) => { const b = d.buildings[l.b]!, [x, z] = world(b, 0, 0), p = pin('sale', shortMoney(l.price), x, b.h + 3, z, 1500, () => openListing(i)); p.near = 13; if (picked === l.b) p.el.classList.add('on'); return p; }), ...d.labels.map(([n, , x, z]) => { const p = pin('info', n, d.x + x, 14, d.z + z, 1100); p.near = 60; return p; })]);
   }
   let tab: 'sale' | 'sold' = 'sale'; const seen: string[] = [], visited: string[] = [];
-  const contact = (l?: Listing) => openContact(l ? `${money(l.price)}, ${l.street}, ${where!.name} (sample listing)` : where ? `Homes in ${where.name}` : 'A home in the Palatine area', [...seen], [...visited]);
+  /** In a realtor's site, their page opens its own form. The message holds only the sample home, nothing about the visitor. */
+  const contact = (l?: Listing) => embedded ? window.parent.postMessage({ type: 'nino:contact', home: l ? { place: where!.id, index: place!.data.listings.indexOf(l), street: l.street, price: l.price } : null }, '*') : openContact(l ? `${money(l.price)}, ${l.street}, ${where!.name} (sample listing)` : where ? `Homes in ${where.name}` : 'A home in the Palatine area', [...seen], [...visited]);
   const month = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   /** Homes the county has a recent sale for, newest first. */
   const sold = () => { const list = place!.data.buildings.flatMap((b, i) => (b.s && b.n ? [{ b, i, date: b.s[0]![0], price: b.s[0]![1] }] : [])).sort((a, b) => (a.date < b.date ? 1 : -1)), from = list[0] ? `${+list[0].date.slice(0, 4) - 1}${list[0].date.slice(4)}` : ''; return list.filter((x) => x.date >= from); };
@@ -214,7 +223,7 @@ async function start() {
     show(false, h('button', { class: 'back', onclick: () => homes() }, 'Back to homes'), h('h2', {}, b.t ?? b.n!), b.t && b.n ? h('p', {}, b.n) : null, h('p', { class: 'small' }, 'Not for sale on this site.'),
       h('dl', {}, ...top.map(([k, val]) => h('div', {}, h('dt', {}, k), h('dd', {}, val)))), more.length ? h('ul', { class: 'near facts' }, ...more.filter((x) => x[1]).map(([k, val]) => h('li', {}, h('span', {}, k), h('span', {}, val!)))) : null,
       h('button', { class: 'btn main', onclick: () => stand(b) }, 'Stand out front'), b.s ? h('h3', {}, 'Recorded sales') : null, b.s ? h('ul', { class: 'near facts' }, ...b.s.map(([d, p]) => h('li', {}, h('span', {}, month(d)), h('span', {}, money(p))))) : null,
-      b.k === 'h' ? agentCard(() => openContact(`${b.n ?? 'A home'} (not listed)`, [...seen], [...visited], 'What could a home like this sell for?')) : null,
+      b.k === 'h' ? agentCard(() => embedded ? window.parent.postMessage({ type: 'nino:contact', home: { place: where!.id, index: null, street: b.n ?? '', price: null } }, '*') : openContact(`${b.n ?? 'A home'} (not listed)`, [...seen], [...visited], 'What could a home like this sell for?')) : null,
       h('p', { class: 'note' }, f ? 'Real facts and sales from Cook County Assessor records, which can be out of date. Outline and height from open map data and aerial lidar.' : 'Address from the National Address Database. Outline and height from open map data and aerial lidar.'));
     if (rig.mode === 'fly') circle(b);
   }
@@ -285,7 +294,7 @@ async function start() {
       if (place && low && (n % 12 === 0 || !$('street').textContent) && !$('street').hidden) { const t = nearestTrack(cam.position.x - place.data.x, cam.position.z - place.data.z); if (t) $('street').textContent = t.name; }
     }
     if (composer) composer.render(dt); else renderer.render(inside ? inside.scene : scene, cam);
-    const pk = shared.uPeek.value, on = place && picked !== null && !inside && rig.mode === 'fly' && rig.dist < 160; if (on) { const b = place!.data.buildings[picked!]!, [px, pz] = world(b, 0, 2); if (pk.w < 0.02) pk.set(px, 3, pz, pk.w); else { pk.x += (px - pk.x) * 0.1; pk.z += (pz - pk.z) * 0.1; } } pk.w += ((on ? 1 : 0) - pk.w) * Math.min(1, dt * 3);
+    const pk = shared.uPeek.value, on = place && picked !== null && !inside && rig.mode === 'fly' && rig.dist < 160; if (on) { const b = place!.data.buildings[picked!]!, [px, pz] = world(b, 0, 2); if (pk.w < 0.02) pk.set(px, 3, pz, pk.w); else { pk.x += (px - pk.x) * 0.1; pk.z += (pz - pk.z) * 0.1; } } pk.w += ((on ? 1 : 0) - pk.w) * Math.min(1, raw * 3);
     movePins();
     // If this device can't keep up, trade sharpness for smoothness
     if (raw < 0.5 && !document.hidden && !params.has('fixed')) { slow += raw; if (++frames === 50) { const avg = slow / frames; if (avg > 0.034 && ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.82); resize(); } else if (avg > 0.045 && ao?.enabled && composer) { composer = undefined; resize(); } frames = 0; slow = 0; } }
@@ -293,6 +302,7 @@ async function start() {
   };
 
   light(); resize(); onAgent(() => { panel.querySelectorAll('.agent').forEach((o) => o.replaceWith(agentCard(() => contact(listing ?? undefined)))); });
+  if (embedded) document.body.classList.add('embedded');
   const route = (first = false) => { const id = location.hash.slice(1), p = info.places.find((x) => x.id === id), t = info.towns.find((x) => x.name.toLowerCase().replace(/ /g, '-') === id); if (p && (first || where !== p)) void goPlace(p, first ? 0.1 : 2.6); else if (t) void goTown(t.name, first ? 0.01 : 2.4); else void goRegion(first ? 0.01 : 2.4); };
   addEventListener('hashchange', () => route()); rig.cam.position.set(300, 13000, 14000); route(true);
   requestAnimationFrame(frame); setTimeout(() => $('load').classList.add('off'), 350);
