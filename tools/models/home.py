@@ -109,6 +109,11 @@ def walk(info):
         v = i['tgt'] - i['eye']
         W['rooms'][k] = {'y': z, 'floor': [rect(*f) for f in fl],
                          'view': [round(i['eye'].x, 3), round(-i['eye'].y, 3), round(math.atan2(-v.x, v.y), 3), round(math.atan2(v.z, math.hypot(v.x, v.y)), 3)]}
+        # the whole width of the stair needs 70 cm of clear floor at both ends
+        for nm, y0c, y1c in (('entry', sy - .75, sy - .08), ('upstairs_hall', ye + .02, ye + .72)):
+            if k == nm:
+                c = free[int((sx + .1 - R[0]) / S):int((1.9 - R[0]) / S), int((y0c - R[1]) / S):int((y1c - R[1]) / S)]
+                assert c.size and c.all(), k + ': the stair is blocked'
         # feet can get from the view point to every doorway
         for a, b, c, ww, px, _ in DOORS:
             if k in (a, b):

@@ -929,7 +929,7 @@ def upstairs_hall():
     q = G(x1, .75, 0, -90, 'art')
     for i, sd in enumerate((81, 83, 86)):
         frame(q, -.85 + .85 * i, -.004, 1.62, .58, .76, brass, mat('art', pal='#f0e9db #8ea08f #40564d #c9b48c #b8694a', seed=sd, sx=2.2), .07)
-    plant(1.45, 3.05, 0, 1.5, '#ded8cb', .16, 24, 15, size=.32)
+    plant(1.52, -3.05, 0, 1.5, '#ded8cb', .16, 24, 15, size=.32)
     # ceiling light
     g = G(-.55, .2, 0, 0, 'lamp')
     g.lathe(0, 0, h - .03, [(0, 0), (.07, .005), (.075, .03)], brass, 18)
