@@ -274,7 +274,7 @@ async function start() {
   }
   /** Walks to a stop through the home, or fades to a room that isn't joined up yet. */
   async function room(k: number, dark = false): Promise<boolean> {
-    const set = inside; if (!set) return false; stop = k; document.querySelectorAll('#rooms button').forEach((b, j) => b.setAttribute('aria-pressed', String(j === k))); const walk = !dark && set.reachable(k);
+    const set = inside; if (!set) return false; stop = k; pressRoom(); const walk = !dark && set.reachable(k);
     if (!walk && !dark) { $('fade').classList.add('on'); await new Promise((r) => setTimeout(r, 430)); if (inside !== set || stop !== k) return false; }
     try {
       if (walk) { const way = set.walkTo(k); if (way) { return await rig.guide(way.points, way.yaw); } }
@@ -282,7 +282,7 @@ async function start() {
     } catch (e) { console.error(e); toast('That room didn’t load. Check your connection and try again.'); }
     if (!dark) $('fade').classList.remove('on'); return true;
   }
-  const pressRoom = () => document.querySelectorAll('#rooms button').forEach((b, j) => b.setAttribute('aria-pressed', String(j === stop)));
+  const pressRoom = () => { const bar = $('rooms'); bar.querySelectorAll('button').forEach((b, j) => { b.setAttribute('aria-pressed', String(j === stop)); if (j === stop) bar.scrollTo({ left: b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }); };
   /** Out of the front door and onto the step, facing the street. */
   async function stepOut() {
     const b = picked !== null && place ? place.data.buildings[picked] : undefined; if (!inside || !b) return; $('fade').classList.add('on'); const set = inside; await new Promise((r) => setTimeout(r, 430)); if (inside !== set) return;
@@ -402,7 +402,7 @@ async function start() {
     requestAnimationFrame(frame);
   };
 
-  const ROOMS: Record<string, string> = { living: 'Living room', kitchen: 'Kitchen', dining: 'Dining room', bedroom: 'Bedroom', bathroom: 'Bathroom' };
+  const ROOMS: Record<string, string> = { entry: 'Entry', living: 'Living room', kitchen: 'Kitchen', dining: 'Dining room', bedroom: 'Bedroom', bathroom: 'Bathroom' };
   const now = () => { const b = picked !== null && place ? place.data.buildings[picked] : undefined, l = listing; return { place: where?.id ?? null, room: inside ? (Object.keys(ROOMS).find((k) => ROOMS[k] === STOPS[stop]?.name) ?? null) : null, home: l ? { index: place!.data.listings.indexOf(l), street: l.street, price: l.price, beds: l.beds, baths: l.baths, sqft: l.sqft } : b?.n ? { address: b.n } : null }; };
   const act = async (m: Record<string, unknown>): Promise<boolean> => {
     const text = (k: string) => (typeof m[k] === 'string' ? (m[k] as string) : ''), at = () => (place && listing ? place.data.listings.indexOf(listing) : -1);

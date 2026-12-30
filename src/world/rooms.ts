@@ -28,7 +28,7 @@ export const roomPicture = (s: Stop) => `./models/rooms/${s.name.toLowerCase().r
  */
 export class Rooms {
   readonly scene = new THREE.Scene(); private loader = newLoader(); private parts = new Map<string, { group: THREE.Group; full: boolean }>(); private asked = new Set<string>(); private gone = false; private ticket = 0;
-  private plan?: Plan; private at: Spot = [0, 0, 0]; private solo?: { file: string; view: Pose; box: THREE.Box3 }; private door?: THREE.Object3D; private swing = 0;
+  private plan?: Plan; private at: Spot = [0, 0, 0]; private solo?: { file: string; view: Pose; box: THREE.Box3 }; private door?: THREE.Object3D; private swing = 0; private lid?: THREE.Mesh;
   /** The room the visitor is in, as a number in STOPS. */
   stop = 0;
   constructor(private phone: boolean) { this.scene.background = new THREE.Color('#dfe9ef'); }
@@ -67,6 +67,7 @@ export class Rooms {
     if (!this.plan) this.plan = new Plan((await (await fetch('./models/home/walk.json')).json()) as HomeData, HOME); if (mine !== this.ticket || this.gone) return null;
     if (this.solo) { this.clear(); this.solo = undefined; }
     await Promise.all([this.part('outside', false), this.part(s.home!, false), ...this.plan.neighbors(s.home!).map((n) => this.part(n, false))]); if (mine !== this.ticket || this.gone) return null;
+    if (!HOME.includes('upstairs_hall') && !this.lid) this.scene.add(this.lid = upperWalls());
     const p = this.pose(k); this.at = this.plan.nearest(p.x, p.z, this.level(k)) ?? this.at; this.stop = k; this.around(s.home!); return { ...p, x: this.at[0], z: this.at[1], floor: this.plan.height(...this.at) };
   }
   private level(k: number) { return this.plan!.data.rooms[STOPS[k]!.home!]!.y > 1 ? 1 : 0; }
@@ -94,7 +95,12 @@ export class Rooms {
     const want = this.at[2] === 0 && Math.abs(x) < 0.9 && z > 2.75 ? 1.3 : 0; this.swing += (want - this.swing) * Math.min(1, dt * 3.2); if (this.door) this.door.rotation.y = this.swing;
     return { floor: p.height(...this.at), moved, out: this.at[2] === 0 && z > 3.62 };
   }
-  private clear() { for (const p of this.parts.values()) { p.group.removeFromParent(); free(p.group); } this.parts.clear(); this.door = undefined; }
+  private clear() { for (const p of this.parts.values()) { p.group.removeFromParent(); free(p.group); } this.parts.clear(); this.door = undefined; if (this.lid) { this.lid.removeFromParent(); this.lid.geometry.dispose(); this.lid = undefined; } }
   dispose() { this.gone = true; this.ticket++; this.clear(); }
+}
+/** Plain walls and a ceiling above the stairs, so there's no open sky until the upstairs hall is in HOME. Seen from inside only. */
+function upperWalls() {
+  const tone = (c: string) => new THREE.MeshBasicMaterial({ color: c, side: THREE.BackSide, toneMapped: false }), box = new THREE.Mesh(new THREE.BoxGeometry(3.92, 2.75, 7.02), ['#ddd5cb', '#d6cec4', '#e6e0d8', '#e6e0d8', '#d9d1c7', '#d2cac0'].map(tone));
+  box.position.set(0, 4.13, 0); return box;
 }
 function free(g: THREE.Object3D) { g.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); const m = o.material as THREE.MeshBasicMaterial; m.map?.dispose(); m.dispose(); } }); }
