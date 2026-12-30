@@ -6,3 +6,4 @@ tools/models/tex/
 tools/models/out/
 tools/models/__pycache__/
 dist-site
+dist-studio
