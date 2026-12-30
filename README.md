@@ -66,7 +66,7 @@ Each neighborhood file has a `listings` array in the shape of `Listing` in `src/
 - `src/camera.ts`: one camera for flying, walking and driving
 - `src/world/`: the towns, streets, houses, trees, sky and interiors
 - `src/world/plan.ts`: where you can walk inside a home, up the stairs and through the doors, read from `public/models/home/walk.json`
-- `src/world/rooms.ts`: the rooms a tour stops at. They are all one home, two floors with stairs, and only the rooms near the visitor are kept in memory
+- `src/world/rooms.ts`: the rooms a tour stops at. They are all one home, two floors with stairs, and only the rooms near the visitor are kept in memory. One-story listings get the same rooms on one floor, with a wall and closed doors where the stairs were
 - `src/streetview.ts`: a plain link to Google Street View for homes people look up. It isn't shown on sample listings, and no Google pictures are copied
 - `public/models/`: tree, car, door and room models made for this project (see the README there)
 - `tools/`: scripts that turn open map data into `public/data`
