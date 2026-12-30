@@ -138,7 +138,7 @@ async function step(d, by) {
 }
 async function enter(d, cmd) {
   const r = await drive(cmd), what = cmd.room ? `the ${{ living: 'living room', dining: 'dining room' }[cmd.room] ?? cmd.room}` : 'inside'; if (r?.ok) return { say: cmd.room ? `Here’s ${what}.` : 'Come on in. These rooms are an example, not the inside of the real house.' };
-  if (r && cmd.room) return { say: `I can’t show ${what} yet. You can see the living room, the kitchen and the dining room.` };
+  if (r && cmd.room) return { say: `I can’t show ${what} here. You can see the living room, kitchen, dining room, bedroom and bathroom.` };
   const x = current(d) ?? d.home[mem.list[0]] ?? d.homes[0]; mem.home = { id: x.id }; return { say: `Opening the sample home on ${x.street}. ${cmd.room ? `Then we’ll go to ${what}.` : 'Then tap Look inside.'}`, go: link('inside', { n: x.i, hood: x.hood }), then: cmd };
 }
 
