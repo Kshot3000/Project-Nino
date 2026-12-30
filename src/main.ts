@@ -270,7 +270,7 @@ async function start() {
   async function openInside(i: number, at = 0, guided = false): Promise<boolean> {
     if (!place) return false; if (!guided) stopTour(); const mine = tourId; $('fade').classList.add('on'); await new Promise((r) => setTimeout(r, 480)); if (!place || mine !== tourId) { $('fade').classList.remove('on'); return false; }
     const opened = place.data.listings[i]!; interest.open(`${money(opened.price)}, ${opened.street}`);
-    const rooms = new Rooms(mobile, twoStory(place.data.buildings[place.data.listings[i]!.b]!)); inside = rooms; rig.mode = 'inside'; rig.pace = 1.15; setMode('inside'); $('modes').hidden = true; $('rooms').hidden = false; $('rooms').replaceChildren(...STOPS.map((s, k) => h('button', { onclick: () => { if (!cap.hidden) stopTour(); void room(k); } }, s.name)));
+    const rooms = new Rooms(mobile, twoStory(place.data.buildings[place.data.listings[i]!.b]!)); inside = rooms; rig.land(); rig.mode = 'inside'; rig.pace = 1.15; setMode('inside'); $('modes').hidden = true; $('rooms').hidden = false; $('rooms').replaceChildren(...STOPS.map((s, k) => h('button', { onclick: () => { if (!cap.hidden) stopTour(); void room(k); } }, s.name)));
     const l = listing ?? place.data.listings[i]!;
     show(true, h('button', { class: 'back', onclick: () => { closeInside(); openListing(i); } }, 'Back outside'), h('h2', {}, `${money(l.price)}, ${l.street}`), h('p', { class: 'small' }, 'This is a sample interior, not the inside of this home. With a listing feed connected, the home’s own photos or 3D scan open here.'));
     const ok = await room(at, true); if (inside === rooms || !inside) $('fade').classList.remove('on'); return ok;
