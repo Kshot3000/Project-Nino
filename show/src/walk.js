@@ -63,7 +63,7 @@ export function createWalk(box, opts) {
     if (P === street) return; street = P; gen++; for (const k in S) { for (const t of S[k].values()) gl.deleteTexture(t); S[k].clear(); }
     sc = P.sc; N = sc.photos.length; T = sc.photos.map((p) => p.t); L = [0]; for (let i = 1; i < N; i++) L.push(L[i - 1] + Math.hypot(T[i][0] - T[i - 1][0], T[i][1] - T[i - 1][1]));
     // the first and last photos have neighbours on one side only, so stay inside them
-    A = A0 = L[Math.min(3, N - 2)]; Z = L[Math.min(sc.end || N, N - 2)]; SIDE = sc.side; s = A; side = 0; dir = 1; vs = vx = 0; shown = 0; yaw = head(s); gl.useProgram(pr); gl.uniform1f(U.dmax, sc.dmax);
+    A = L[Math.min(3, N - 2)]; A0 = sc.land ? L[sc.land] : A; Z = L[Math.min(sc.end || N, N - 2)]; SIDE = sc.side; s = A0; side = 0; dir = 1; vs = vx = 0; shown = 0; yaw = head(s); gl.useProgram(pr); gl.uniform1f(U.dmax, sc.dmax);
   };
   const ready = (P) => (P.ready ??= (async () => {
     P.sc = await (await fetch(`${P.base}scene.json`)).json(); P.tex = [];
@@ -121,7 +121,7 @@ export function createWalk(box, opts) {
   const keys = new Set(), map = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' };
   cv.addEventListener('keydown', (e) => { const k = map[e.code]; if (k && mode === 'walk' && !e.ctrlKey && !e.metaKey && !e.altKey) { keys.add(k); go(0); e.preventDefault(); } }); cv.addEventListener('keyup', (e) => keys.delete(map[e.code])); cv.addEventListener('blur', () => keys.clear());
   for (const [name, k] of [['fwd', 'f'], ['back', 'b']]) { const b = find(name); if (!b) continue; b.onpointerdown = (e) => { b.setPointerCapture(e.pointerId); go(0); keys.add(k); }; b.onpointerup = b.onpointercancel = () => keys.delete(k); b.onkeydown = (e) => { if (e.code === 'Enter' || e.code === 'Space') { go(0); keys.add(k); e.preventDefault(); } }; b.onkeyup = b.onblur = () => keys.delete(k); b.oncontextmenu = (e) => e.preventDefault(); }
-  if (find('auto')) find('auto').onclick = () => { if (!auto && s > Z - 3) { s = A; yaw = head(s); pitch = 0; } go(auto ? 0 : 1); }; if (find('up')) find('up').onclick = up;
+  if (find('auto')) find('auto').onclick = () => { if (!auto && s > Z - 3) { s = A0; yaw = head(s); pitch = 0; } go(auto ? 0 : 1); }; if (find('up')) find('up').onclick = up;
   const pt = new Map(); let pinch = 0; cv.onpointerdown = (e) => { pt.set(e.pointerId, [e.clientX, e.clientY]); cv.setPointerCapture(e.pointerId); }; cv.onpointerup = cv.onpointercancel = (e) => { pt.delete(e.pointerId); pinch = 0; };
   const zoomAir = (k) => { if (!fly) E.h = clamp(E.h * k, 2.5e6, SPACE); };
   cv.onpointermove = (e) => {

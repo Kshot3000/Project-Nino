@@ -94,5 +94,21 @@
   "taken": "October 2024",
   "who": "Hopen111",
   "source": "https://api.panoramax.xyz/#focus=pic&pic=5f0f4f8b-b530-4b56-b34a-09b0a04e0b97"
+ },
+ {
+  "id": "kansas-city-missouri",
+  "town": "Kansas City",
+  "state": "Missouri",
+  "lon": -94.606549,
+  "lat": 39.047673,
+  "at": [
+   -94.60655594963553,
+   39.04756478945717
+  ],
+  "levels": 9,
+  "photos": 48,
+  "taken": "June 2025",
+  "who": "Hopen111",
+  "source": "https://api.panoramax.xyz/#focus=pic&pic=01bd259a-298b-4bc3-b1d4-10eef0cde183"
  }
 ]
