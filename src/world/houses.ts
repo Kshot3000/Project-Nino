@@ -53,36 +53,56 @@ export function windowOn(k: Kit, f: Face, u: number, y: number, w: number, h: nu
   if (shutter) for (const s of [u0 - t - 0.4, u1 + t]) slab(k.trim, f, s, s + 0.4, y - 0.04, y + h + 0.04, 0, 0.05, shutter, back);
 }
 
-function roofOf(k: Kit, w: Wing, wall: Batch, col: V3, wallCol: V3, over: number, fascia: V3) {
+/** The stretches of 0 to 1 where `open` holds, tried in twelve steps. */
+function runs(open: (t: number) => boolean): [number, number][] {
+  const out: [number, number][] = [], n = 12; let from = -1;
+  for (let i = 0; i <= n; i++) { const ok = i < n && open((i + 0.5) / n); if (ok && from < 0) from = i; if (!ok && from >= 0) { out.push([from / n, i / n]); from = -1; } }
+  return out;
+}
+
+/**
+ * A roof with its overhangs and trim. `buried` says whether a spot on it lies under another wing.
+ * Overhangs are left out there, or their trim would hang on the front of the taller wall.
+ */
+function roofOf(k: Kit, w: Wing, wall: Batch, col: V3, wallCol: V3, over: number, fascia: V3, buried?: (x: number, y: number, z: number) => boolean) {
   const [x0, z0, x1, z1] = w.r, X = w.axis === 'x';
   const u0 = X ? x0 : z0, u1 = X ? x1 : z1, v0 = X ? z0 : x0, v1 = X ? z1 : x1;
   const p = (u: number, y: number, v: number): V3 => (X ? [u, y, v] : [v, y, u]);
   const half = (v1 - v0) / 2, vm = (v0 + v1) / 2, pitch = w.rise / half, drop = over * pitch, top = w.eave + w.rise, lip = 0.17;
   const slope = Math.hypot(half + over, w.rise + drop), ey = w.eave - drop, a0 = u0 - over, a1 = u1 + over;
-  const inset = w.hip ? Math.min(half + over, (a1 - a0) / 2 - 0.05) : 0;
-  for (const s of [-1, 1] as const) {
-    const v = vm + s * (half + over);
-    k.roof.face([p(a0, ey + lip, v), p(a1, ey + lip, v), p(a1 - inset, top + lip, vm), p(a0 + inset, top + lip, vm)], X ? [0, 1, s] : [s, 1, 0], col,
-      [[a0, 0], [a1, 0], [a1 - inset, slope], [a0 + inset, slope]]);
-    k.trim.face([p(a0, ey - 0.02, v), p(a1, ey - 0.02, v), p(a1, ey + lip, v), p(a0, ey + lip, v)], X ? [0, 0, s] : [s, 0, 0], fascia);
-    if (!w.hip) k.trim.face([p(a0, ey - 0.02, v), p(a1, ey - 0.02, v), p(a1, top - 0.02, vm), p(a0, top - 0.02, vm)], [0, -1, 0], fascia);
-  }
-  for (const s of [-1, 1] as const) {
-    const u = s < 0 ? a0 : a1, wallU = s < 0 ? u0 : u1, out: V3 = X ? [s, 0, 0] : [0, 0, s];
-    if (w.hip) {
-      k.roof.face([p(u, ey + lip, v0 - over), p(u, ey + lip, v1 + over), p(u - s * inset, top + lip, vm)], X ? [s, 1, 0] : [0, 1, s], col,
-        [[v0 - over, 0], [v1 + over, 0], [vm, slope]]);
-      k.trim.face([p(u, ey - 0.02, v0 - over), p(u, ey - 0.02, v1 + over), p(u, ey + lip, v1 + over), p(u, ey + lip, v0 - over)], out, fascia);
-    } else {
-      wall.face([p(wallU, w.eave, v0), p(wallU, w.eave, v1), p(wallU, top, vm)], out, wallCol);
-      for (const q of [-1, 1] as const) {
-        const v = vm + q * (half + over);
-        k.trim.face([p(u, ey - 0.02, v), p(u, ey + lip, v), p(u, top + lip, vm), p(u, top - 0.02, vm)], out, fascia);
-      }
+  if (w.hip) {
+    const inset = Math.min(half + over, (a1 - a0) / 2 - 0.05);
+    for (const s of [-1, 1] as const) {
+      const v = vm + s * (half + over), u = s < 0 ? a0 : a1;
+      k.roof.face([p(a0, ey + lip, v), p(a1, ey + lip, v), p(a1 - inset, top + lip, vm), p(a0 + inset, top + lip, vm)], X ? [0, 1, s] : [s, 1, 0], col, [[a0, 0], [a1, 0], [a1 - inset, slope], [a0 + inset, slope]]);
+      k.trim.face([p(a0, ey - 0.02, v), p(a1, ey - 0.02, v), p(a1, ey + lip, v), p(a0, ey + lip, v)], X ? [0, 0, s] : [s, 0, 0], fascia);
+      k.roof.face([p(u, ey + lip, v0 - over), p(u, ey + lip, v1 + over), p(u - s * inset, top + lip, vm)], X ? [s, 1, 0] : [0, 1, s], col, [[v0 - over, 0], [v1 + over, 0], [vm, slope]]);
+      k.trim.face([p(u, ey - 0.02, v0 - over), p(u, ey - 0.02, v1 + over), p(u, ey + lip, v1 + over), p(u, ey + lip, v0 - over)], X ? [s, 0, 0] : [0, 0, s], fascia);
     }
+    k.trim.face([p(a0, ey - 0.02, v0 - over), p(a1, ey - 0.02, v0 - over), p(a1, ey - 0.02, v1 + over), p(a0, ey - 0.02, v1 + over)], [0, -1, 0], fascia); return;
   }
-  if (w.hip) k.trim.face([p(a0, ey - 0.02, v0 - over), p(a1, ey - 0.02, v0 - over), p(a1, ey - 0.02, v1 + over), p(a0, ey - 0.02, v1 + over)], [0, -1, 0], fascia);
-  else k.roof.box(...(X ? [a0, top + lip - 0.03, vm - 0.14, a1, top + lip + 0.05, vm + 0.14] : [vm - 0.14, top + lip - 0.03, a0, vm + 0.14, top + lip + 0.05, a1]) as [number, number, number, number, number, number], col);
+  // t runs up a slope, from the edge of the eave at 0 to the ridge at 1
+  const yAt = (t: number) => ey + (top - ey) * t, vAt = (q: number, t: number) => vm + q * (half + over) * (1 - t), line = over / (half + over);
+  const under = (u: number, y: number, v: number) => { if (!buried) return false; const [x, , z] = p(u, y, v); return buried(x, y, z); };
+  const ends = [-1, 1].map((s) => [-1, 1].map((q) => { const u = s < 0 ? u0 + 0.1 : u1 - 0.1; return runs((t) => !under(u, yAt(t), vm + q * Math.min(half - 0.1, Math.abs(vAt(q, t) - vm)))); }));
+  const sheet = (q: number, ua: number, ub: number, ta: number, tb: number) => {
+    const va = vAt(q, ta), vb = vAt(q, tb), ya = yAt(ta), yb = yAt(tb);
+    k.roof.face([p(ua, ya + lip, va), p(ub, ya + lip, va), p(ub, yb + lip, vb), p(ua, yb + lip, vb)], X ? [0, 1, q] : [q, 1, 0], col, [[ua, slope * ta], [ub, slope * ta], [ub, slope * tb], [ua, slope * tb]]);
+    k.trim.face([p(ua, ya - 0.02, va), p(ub, ya - 0.02, va), p(ub, yb - 0.02, vb), p(ua, yb - 0.02, vb)], [0, -1, 0], fascia);
+  };
+  const gutter = (q: number, ua: number, ub: number) => { const v = vAt(q, 0); k.trim.face([p(ua, ey - 0.02, v), p(ub, ey - 0.02, v), p(ub, ey + lip, v), p(ua, ey + lip, v)], X ? [0, 0, q] : [q, 0, 0], fascia); };
+  for (const [n, q] of [-1, 1].entries()) {
+    const whole = (r: [number, number][]) => r.length === 1 && r[0]![0] === 0 && r[0]![1] === 1, eaves = runs((t) => !under(u0 + (u1 - u0) * t, ey, vm + q * (half - 0.1)));
+    if (whole(eaves) && whole(ends[0]![n]!) && whole(ends[1]![n]!)) { sheet(q, a0, a1, 0, 1); gutter(q, a0, a1); }
+    else {
+      sheet(q, u0, u1, line, 1); for (const [a, b] of eaves) { const ua = u0 + (u1 - u0) * a, ub = u0 + (u1 - u0) * b; sheet(q, ua, ub, 0, line); gutter(q, ua, ub); }
+      for (const [e, s] of [-1, 1].entries()) for (const [a, b] of ends[e]![n]!) { sheet(q, s < 0 ? a0 : u1, s < 0 ? u0 : a1, a, b); if (a === 0) gutter(q, s < 0 ? a0 : u1, s < 0 ? u0 : a1); }
+    }
+    for (const [e, s] of [-1, 1].entries()) { const u = s < 0 ? a0 : a1; for (const [a, b] of ends[e]![n]!) k.trim.face([p(u, yAt(a) - 0.02, vAt(q, a)), p(u, yAt(a) + lip, vAt(q, a)), p(u, yAt(b) + lip, vAt(q, b)), p(u, yAt(b) - 0.02, vAt(q, b))], X ? [s, 0, 0] : [0, 0, s], fascia); }
+  }
+  for (const s of [-1, 1] as const) { const u = s < 0 ? u0 : u1; wall.face([p(u, w.eave, v0), p(u, w.eave, v1), p(u, top, vm)], X ? [s, 0, 0] : [0, 0, s], wallCol); }
+  const reach = (e: number) => ends[e]!.some((r) => r.at(-1)?.[1] === 1), c0 = reach(0) ? a0 : u0, c1 = reach(1) ? a1 : u1;
+  k.roof.box(...(X ? [c0, top + lip - 0.03, vm - 0.14, c1, top + lip + 0.05, vm + 0.14] : [vm - 0.14, top + lip - 0.03, c0, vm + 0.14, top + lip + 0.05, c1]) as [number, number, number, number, number, number], col);
 }
 
 /** Notes where a detailed door goes. The flat one behind it is what you see from far away. */
@@ -90,6 +110,9 @@ function hang(doors: Prop[], b: Building, kind: string, u: number, y: number, v:
   const s = Math.sin(b.r), k = Math.cos(b.r), z = v + 0.055; doors.push({ kind, x: b.x + u * k + z * s, y, z: b.z - u * s + z * k, a: b.r, w, color: new THREE.Color(...c) });
 }
 const GARAGE = (w: number): [string, number] => (w > 3.9 ? ['garage_double', w / 4.88] : ['garage_single', w / 2.6]);
+
+/** How high a wing's roof is over a spot inside it. */
+function roofAt(w: Wing, x: number, z: number) { const X = w.axis === 'x', half = (X ? w.r[3] - w.r[1] : w.r[2] - w.r[0]) / 2, off = Math.abs(X ? z - (w.r[1] + w.r[3]) / 2 : x - (w.r[0] + w.r[2]) / 2); return w.hip ? w.eave : w.eave + w.rise * (1 - off / half); }
 
 function house(k: Kit, b: Building, seed: number, older: boolean, lite: boolean, shrubs: Shrub[], doors: Prop[]) {
   const r = rng(seed), rects = b.w!, areas = rects.map((w) => (w[2] - w[0]) * (w[3] - w[1])), main = mainWing(b);
@@ -150,7 +173,7 @@ function house(k: Kit, b: Building, seed: number, older: boolean, lite: boolean,
         if (!list.some((o, j) => j !== i && o.eave + o.rise > w.eave + 0.5 && inside(o.r, p[0], p[2]))) windowOn(k, f, (f.a + f.b) / 2, w.eave + 0.35, 0.65, Math.min(0.9, w.rise * 0.35), r(), frame, lite);
       }
     }
-    roofOf(k, w, wallB, roof, wallC, over, frame);
+    roofOf(k, w, wallB, roof, wallC, over, frame, list.length > 1 ? (x, y, z) => list.some((o, j) => j !== i && inside(o.r, x, z) && y < roofAt(o, x, z) - 0.12) : undefined);
     if (!lite && w.rise > 0.5) {
       // Downspouts from the eaves at the front corners, and pipes and a vent on the back slope of the main roof
       if (w.axis === 'x') { const f = facesOf(w.r)[0]!; if (f.axis === 'x' && f.out > 0) for (const u of [f.a + 0.2, f.b - 0.28]) if (!covered(u, f.at + 0.3, 1, i)) slab(k.trim, f, u, u + 0.08, 0.12, w.eave - 0.05, 0.03, 0.1, frame, 'yY'); }
