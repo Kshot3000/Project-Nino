@@ -8,7 +8,8 @@ import { N8AOPass } from 'n8ao';
 import { agentCard, embedded, loadAgent, onAgent, openContact } from './agent';
 import { Rig, type Mode, type Shot } from './camera';
 import { $, h } from './dom';
-import { matches, readFilter, slug, type Filter, type Home } from './find';
+import { Interest } from './interest';
+import { describe, matches, readFilter, slug, type Filter, type Home } from './find';
 import { read } from '../shared/ask.js';
 import { monthly, story } from './story';
 import { clock, dayName, daylight, facing, sunOn } from './world/sun';
@@ -162,13 +163,15 @@ async function start() {
     if (!place) return; const d = place.data;
     setPins([...d.listings.map((l, i) => { const b = d.buildings[l.b]!, [x, z] = world(b, 0, 0), p = pin('sale', shortMoney(l.price), x, b.h + 3, z, 1500, () => openListing(i)); p.near = 13; if (picked === l.b) p.el.classList.add('on'); return p; }), ...d.labels.map(([n, , x, z]) => { const p = pin('info', n, d.x + x, 14, d.z + z, 1100); p.near = 60; return p; })]);
   }
-  let tab: 'sale' | 'sold' = 'sale'; const seen: string[] = [], visited: string[] = [];
+  let tab: 'sale' | 'sold' = 'sale'; const interest = new Interest(); let touched = 0;
+  for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown'] as const) addEventListener(e, () => (touched = performance.now()), { passive: true });
+  setInterval(() => { if (!document.hidden && performance.now() - touched < 60000) interest.tick(1); }, 1000);
   /** In a realtor's site, their page opens its own form. The message holds only the sample home, nothing about the visitor. */
-  const contact = (l?: Listing) => embedded ? window.parent.postMessage({ type: 'nino:contact', home: l ? { place: where!.id, index: place!.data.listings.indexOf(l), street: l.street, price: l.price } : null }, '*') : openContact(l ? `${money(l.price)}, ${l.street}, ${where!.name} (sample listing)` : where ? `Homes in ${where.name}` : 'A home in the Palatine area', [...seen], [...visited]);
+  const contact = (l?: Listing) => embedded ? window.parent.postMessage({ type: 'nino:contact', home: l ? { place: where!.id, index: place!.data.listings.indexOf(l), street: l.street, price: l.price } : null, activity: interest.lines() }, '*') : openContact(l ? `${money(l.price)}, ${l.street}, ${where!.name} (sample listing)` : where ? `Homes in ${where.name}` : 'A home in the Palatine area', interest.lines());
   const month = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   /** Homes the county has a recent sale for, newest first. */
   const sold = () => { const list = place!.data.buildings.flatMap((b, i) => (b.s && b.n ? [{ b, i, date: b.s[0]![0], price: b.s[0]![1] }] : [])).sort((a, b) => (a.date < b.date ? 1 : -1)), from = list[0] ? `${+list[0].date.slice(0, 4) - 1}${list[0].date.slice(4)}` : ''; return list.filter((x) => x.date >= from); };
-  function homes() {
+  function homes() { interest.leave();
     stopTour(); picked = null; listing = null; const w = where!, recent = sold(), tabs = h('div', { class: 'seg tabs', role: 'group', 'aria-label': 'Which homes' }, ...([['sale', 'For sale'], ['sold', 'Recently sold']] as const).map(([k, n]) => h('button', { 'aria-pressed': String(tab === k), onclick: () => { tab = k; homes(); } }, n)));
     if (tab === 'sold') {
       const prices = recent.map((x) => x.price).sort((a, b) => a - b), mid = prices.length ? (prices[(prices.length - 1) >> 1]! + prices[prices.length >> 1]!) / 2 : 0;
@@ -199,7 +202,7 @@ async function start() {
   }
 
   function openListing(i: number) {
-    if (!place) return; stopTour(); if (inside) closeInside(); listing = place.data.listings[i]!; const l = listing, b = place.data.buildings[l.b]!, st = story(l, b); picked = l.b; placePins(); setMode('fly'); if (!seen.includes(`${money(l.price)}, ${l.street}`)) seen.push(`${money(l.price)}, ${l.street}`);
+    if (!place) return; stopTour(); if (inside) closeInside(); listing = place.data.listings[i]!; const l = listing, b = place.data.buildings[l.b]!, st = story(l, b); picked = l.b; placePins(); setMode('fly'); interest.open(`${money(l.price)}, ${l.street}`);
     const thumbs = h('div', { class: 'thumbs' }, ...STOPS.map((o, k) => h('button', { onclick: () => void openInside(i, k) }, h('img', { src: `./models/rooms/${o.name.toLowerCase().replace(' ', '-')}.jpg`, alt: '', loading: 'lazy' }), h('span', {}, o.name))));
     show(false, h('div', { class: 'hero' }, shot(i), h('span', { class: 'sample' }, 'Sample listing')), h('button', { class: 'back', onclick: () => { homes(); } }, 'Back to homes'), h('p', { class: 'price' }, money(l.price)), h('h3', {}, l.street),
       h('dl', {}, ...([['Beds', l.beds], ['Baths', l.baths], ['Sq ft', l.sqft.toLocaleString('en-US')]] as const).map(([k, val]) => h('div', {}, h('dt', {}, k), h('dd', {}, String(val))))),
@@ -227,7 +230,7 @@ async function start() {
     const near = [...l.near].sort((x, y) => x[2] - y[2])[0]; say(st.headline, near ? `${near[1]} is ${distance(near[2])} away` : l.street); if (!(await approach(b)) || over()) return;
     say('Come on in', 'A sample interior, not the inside of this home');
     for (let k = 0; k < STOPS.length; k++) { if (k) await room(k); else await openInside(i, 0, true); if (over() || !inside) return; say(STOPS[k]!.name, STOPS[k]!.line); await wait(6.5); if (over()) return; }
-    if (over()) return; openListing(i); toast('That’s the tour. Look around on your own, or contact the agent.');
+    if (over()) return; interest.toured(); openListing(i); toast('That’s the tour. Look around on your own, or contact the agent.');
   }
   const circle = (b: Building) => {
     const [x, z] = world(b, 0, 2), dist = innerWidth < 820 ? 62 : 46; let yaw = b.r + 0.5, top = -1e9; for (const d of [0.5, -0.5, 0.25, -0.25, 0.75, -0.75, 0, 1, -1]) { const a = b.r + d, v = Math.min(2, place!.clearance(x + Math.sin(a) * dist * 0.8, z + Math.cos(a) * dist * 0.8, x, z)) - Math.abs(Math.abs(d) - 0.5) * 0.8; if (v > top) { top = v; yaw = a; } }
@@ -247,13 +250,14 @@ async function start() {
     show(false, h('button', { class: 'back', onclick: () => homes() }, 'Back to homes'), h('h2', {}, b.t ?? b.n!), b.t && b.n ? h('p', {}, b.n) : null, h('p', { class: 'small' }, 'Not for sale on this site.'),
       h('dl', {}, ...top.map(([k, val]) => h('div', {}, h('dt', {}, k), h('dd', {}, val)))), more.length ? h('ul', { class: 'near facts' }, ...more.filter((x) => x[1]).map(([k, val]) => h('li', {}, h('span', {}, k), h('span', {}, val!)))) : null,
       h('button', { class: 'btn main', onclick: () => stand(b) }, 'Stand out front'), b.s ? h('h3', {}, 'Recorded sales') : null, b.s ? h('ul', { class: 'near facts' }, ...b.s.map(([d, p]) => h('li', {}, h('span', {}, month(d)), h('span', {}, money(p))))) : null,
-      b.k === 'h' ? sunlight(b) : null, b.k === 'h' ? agentCard(() => embedded ? window.parent.postMessage({ type: 'nino:contact', home: { place: where!.id, index: null, street: b.n ?? '', price: null } }, '*') : openContact(`${b.n ?? 'A home'} (not listed)`, [...seen], [...visited], 'What could a home like this sell for?')) : null,
+      b.k === 'h' ? sunlight(b) : null, b.k === 'h' ? agentCard(() => embedded ? window.parent.postMessage({ type: 'nino:contact', home: { place: where!.id, index: null, street: b.n ?? '', price: null }, activity: interest.lines() }, '*') : openContact(`${b.n ?? 'A home'} (not listed)`, interest.lines(), 'What could a home like this sell for?')) : null,
       h('p', { class: 'note' }, f ? 'Real facts and sales from Cook County Assessor records, which can be out of date. Outline and height from open map data and aerial lidar.' : 'Address from the National Address Database. Outline and height from open map data and aerial lidar.'));
     if (rig.mode === 'fly') circle(b);
   }
 
   async function openInside(i: number, at = 0, guided = false) {
     if (!place) return; if (!guided) stopTour(); const mine = tourId; $('fade').classList.add('on'); await new Promise((r) => setTimeout(r, 480)); if (!place || mine !== tourId) { $('fade').classList.remove('on'); return; }
+    const opened = place.data.listings[i]!; interest.open(`${money(opened.price)}, ${opened.street}`);
     const rooms = new Rooms(mobile); inside = rooms; rig.mode = 'inside'; rig.pace = 1.15; setMode('inside'); $('modes').hidden = true; $('rooms').hidden = false; $('rooms').replaceChildren(...STOPS.map((s, k) => h('button', { onclick: () => { if (!cap.hidden) stopTour(); void room(k); } }, s.name)));
     const l = listing ?? place.data.listings[i]!;
     show(true, h('button', { class: 'back', onclick: () => { closeInside(); openListing(i); } }, 'Back outside'), h('h2', {}, `${money(l.price)}, ${l.street}`), h('p', { class: 'small' }, 'This is a sample interior, not the inside of this home. With a listing feed connected, the home’s own photos or 3D scan open here.'));
@@ -264,7 +268,7 @@ async function start() {
     const set = inside; if (!set) return; stop = k; document.querySelectorAll('#rooms button').forEach((b, j) => b.setAttribute('aria-pressed', String(j === k))); const walk = set.here(k);
     if (!walk && !dark) { $('fade').classList.add('on'); await new Promise((r) => setTimeout(r, 430)); if (inside !== set || stop !== k) return; }
     try {
-      const p = await set.go(k); if (!p || inside !== set || stop !== k) return; if (!visited.includes(STOPS[k]!.name)) visited.push(STOPS[k]!.name);
+      const p = await set.go(k); if (!p || inside !== set || stop !== k) return; interest.room(STOPS[k]!.name);
       if (walk) void rig.guide([[p.x, p.z]], p.yaw); else { rig.stand(p.x, p.z, 0, p.yaw, p.pitch); rig.collide = (x, z) => set.clampTo(x, z); }
     } catch (e) { console.error(e); toast('That room didn’t load. Check your connection and try again.'); }
     if (!walk && !dark) $('fade').classList.remove('on');
@@ -302,7 +306,7 @@ async function start() {
     if (where?.id !== m.place || !place) { linked = true; await goPlace(info.places.find((p) => p.id === m.place)!, 2.2); } if (!place || where?.id !== m.place) return false; openListing(m.i); return true;
   }
   const stepper = () => { const bar = $('steps'), text = found.length && listing && !inside ? `Match ${foundAt + 1} of ${found.length}` : ''; if (bar.dataset.t === text) return; bar.dataset.t = text; bar.hidden = !text; bar.replaceChildren(h('button', { 'aria-label': 'Previous match', onclick: () => void visit(foundAt - 1) }, '‹'), h('span', {}, text), h('button', { 'aria-label': 'Next match', onclick: () => void visit(foundAt + 1) }, '›')); };
-  async function seek(f: Filter): Promise<number> { asked = f; found = matches(await everyHome(), f); foundAt = 0; if (found.length) await visit(0); return found.length; }
+  async function seek(f: Filter): Promise<number> { asked = f; interest.search(describe(f)); found = matches(await everyHome(), f); foundAt = 0; if (found.length) await visit(0); return found.length; }
   function searchPanel() {
     stopTour(); listing = null; const f: Filter = { ...asked }, count = h('button', { class: 'btn main', onclick: () => void seek(f) }) as HTMLButtonElement;
     const tally = () => void everyHome().then((all) => { const n = matches(all, f).length; count.textContent = n ? (n === 1 ? 'Fly to the match' : `Fly to ${n} homes`) : 'No matches'; count.disabled = !n; }); tally();

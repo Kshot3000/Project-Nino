@@ -20,3 +20,10 @@ export function readFilter(p: URLSearchParams | Record<string, unknown>): Filter
   for (const k of ['where', 'near', 'type', 'sort'] as const) { const v = get(k); if (typeof v === 'string' && v) f[k] = v; }
   return f;
 }
+
+/** A search in plain words, for the agent. */
+export function describe(f: Filter): string {
+  const k = (n: number) => (n >= 1e6 ? `$${+(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1000)}K`), price = f.min && f.max ? `${k(f.min)} to ${k(f.max)}` : f.max ? `up to ${k(f.max)}` : f.min ? `from ${k(f.min)}` : '';
+  const where = f.where ? `in ${f.where.split('-').map((w) => w.slice(0, 1).toUpperCase() + w.slice(1)).join(' ')}` : '';
+  return [f.beds ? `${f.beds}+ bedrooms` : '', f.baths ? `${f.baths}+ baths` : '', f.sqft ? `${f.sqft.toLocaleString('en-US')}+ sq ft` : '', price, where, f.near ? 'near the train' : ''].filter(Boolean).join(', ');
+}

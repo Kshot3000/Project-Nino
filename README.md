@@ -41,6 +41,7 @@ Listings are samples and the site labels them so. They show a street name but no
 Edit `public/agent.json`: name, title, brokerage, phone, email, color and the address of a square photo. Set `demo` to `false` to go live.
 
 - While `demo` is true, visitors see "Make it yours", and the contact form shows what would arrive without sending anything.
+- The contact form offers to share what the visitor looked at: time on each home, rooms and searches. The box is off until they tick it, and they can read the exact lines first. Nothing is stored. A page around the explorer gets the same lines as `activity` in `nino:contact`, and must ask the visitor in the same way before it sends them.
 - With `demo` off, the form posts JSON to the address in `leads`. With `leads` empty, it opens the visitor's email app, addressed to `email`.
 
 To put it inside another site, use a frame: `<iframe src="explore/#winston-park"></iframe>`.
