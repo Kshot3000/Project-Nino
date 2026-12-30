@@ -54,14 +54,50 @@ if (find) {
   const SR = window.SpeechRecognition ?? window.webkitSpeechRecognition, mic = $('.mic', find);
   if (SR) { mic.hidden = false; let R = null; mic.onclick = () => { if (R) return R.stop(); R = new SR(); R.lang = 'en-US'; R.interimResults = true; mic.classList.add('on'); say.textContent = 'Listening. Say what you want in a home.'; R.onresult = (e) => { const r = e.results[e.results.length - 1]; q.value = r[0].transcript; if (r.isFinal) run(true); }; R.onerror = (e) => { say.textContent = e.error === 'not-allowed' ? 'The microphone is turned off for this page. You can type instead.' : 'I didn’t catch that. Try once more, or type it.'; }; R.onend = () => { R = null; mic.classList.remove('on'); }; R.start(); }; }
 }
+// ---- Saved homes, kept in this browser only, and compared side by side
+const saved = () => { try { return JSON.parse(localStorage.getItem('show-saved') ?? '[]').filter((id) => homes.some((h) => h.id === id)); } catch { return []; } };
+const tray = $('.tray'), paintSaved = () => { const ids = saved(); $$('[data-save]').forEach((b) => { const on = ids.includes(b.dataset.save), w = $('span', b); b.setAttribute('aria-pressed', on); if (w) w.textContent = on ? 'Saved' : 'Save'; }); if (tray) { tray.hidden = !ids.length; $('b', tray).textContent = ids.length === 1 ? '1 home saved. Save another to compare.' : `${ids.length} homes saved`; $('[data-compare]', tray).hidden = ids.length < 2; } };
+$$('[data-save]').forEach((b) => (b.onclick = () => { const id = b.dataset.save, ids = saved(); try { localStorage.setItem('show-saved', JSON.stringify(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id])); } catch {} paintSaved(); })); paintSaved(); addEventListener('pageshow', paintSaved);
+const versus = $('.versus');
+if (versus) $('[data-compare]', tray).onclick = () => {
+  const L = saved().map((id) => homes.find((h) => h.id === id)), month = (p) => { const m = 0.065 / 12; return (p * 0.8 * m) / (1 - (1 + m) ** -360); }, low = Math.min(...L.map((h) => h.price)), big = Math.max(...L.map((h) => h.sqft));
+  const rows = [['Price', (h) => usd(h.price) + (h.price === low ? ' <em>lowest</em>' : '')], ['Each month', (h) => usd(month(h.price))], ['Size', (h) => `${h.sqft.toLocaleString('en-US')} sq ft${h.sqft === big ? ' <em>largest</em>' : ''}`], ['Price per sq ft', (h) => usd(h.price / h.sqft)], ['Beds', (h) => h.beds || 'Studio'], ['Baths', (h) => h.baths], ['In short', (h) => h.line]];
+  $('.scroll', versus).innerHTML = `<table><thead><tr><td></td>${L.map((h) => `<th scope="col"><a href="homes/${h.id}.html"><img src="p/${h.photos[0]}-s.webp" alt="">${h.name}</a></th>`).join('')}</tr></thead><tbody>${rows.map(([k, f]) => `<tr><th scope="row">${k}</th>${L.map((h) => `<td>${f(h)}</td>`).join('')}</tr>`).join('')}</tbody></table>`; versus.showModal(); versus.scrollTop = 0;
+};
+const send = $('[data-send]'); if (send) send.onclick = async () => { const url = Object.keys(brand()).length ? shareLink(location.pathname) : location.href.split('#')[0], note = $('.facts .note'); try { if (navigator.share && matchMedia('(pointer:coarse)').matches) await navigator.share({ title: send.dataset.send, url }); else { await navigator.clipboard.writeText(url); note.textContent = 'Link copied. It opens this home, rooms and all.'; } } catch (e) { if (e.name !== 'AbortError') note.textContent = url; } };
 // the photo you tap grows into the next page
 $$('.home a').forEach((a) => a.addEventListener('click', () => { $$('.home img').forEach((i) => (i.style.viewTransitionName = '')); $('img', a).style.viewTransitionName = 'photo'; }));
 
 // ---- A home's rooms
-const rooms = $('.rooms'); if (rooms) { const h = homes.find((h) => h.id === rooms.dataset.home); createRooms(rooms, h.rooms, `${base}pano/`, (r) => { $('.where', rooms).textContent = r.name; }); }
+const seenAll = () => { try { return JSON.parse(sessionStorage.getItem('show-seen') ?? '{}'); } catch { return {}; } };
+const rooms = $('.rooms');
+if (rooms) {
+  const h = homes.find((h) => h.id === rooms.dataset.home), told = $('.told', rooms), play = $('[data-tour]', rooms), hush = $('[data-hush]', rooms); let run = 0, quiet = false, cut = null;
+  const R = createRooms(rooms, h.rooms, `${base}pano/`, (r) => { $('.where', rooms).textContent = r.name; const s = seenAll(); s[h.id] = [...new Set([...(s[h.id] ?? []), r.name])]; try { sessionStorage.setItem('show-seen', JSON.stringify(s)); } catch {} }, () => stop());
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), can = 'speechSynthesis' in window;
+  // reads a line aloud and moves on when it's finished, or after the time it takes to read it
+  const tell = async (t) => { told.hidden = false; told.textContent = t; const least = wait(1500 + t.length * 45); if (can && !quiet) { speechSynthesis.cancel(); const u = Object.assign(new SpeechSynthesisUtterance(t), { lang: 'en-US', rate: 0.98 }); await Promise.race([new Promise((ok) => { u.onend = u.onerror = ok; cut = ok; speechSynthesis.speak(u); }), wait(4000 + t.length * 110)]); } await least; };
+  const stop = () => { if (!run) return; run = 0; R?.rest(); if (can) speechSynthesis.cancel(); told.hidden = true; hush.hidden = true; rooms.classList.remove('touring'); $('span', play).textContent = 'Show me around'; play.setAttribute('aria-pressed', false); };
+  if (!R) $('.guide', rooms).hidden = true; else {
+    play.onclick = async () => { if (run) return stop(); const me = (run = performance.now()); rooms.classList.add('touring'); $('span', play).textContent = 'Stop'; play.setAttribute('aria-pressed', true); hush.hidden = !can;
+      while (run === me && !R.ready) await wait(100);
+      for (const [room, yaw, pitch, say] of h.tour) { if (run !== me) return; while (run === me && R.at !== room) { if (!R.walking) R.goto(room); await wait(120); } if (run !== me) return; R.face(yaw, pitch); await wait(500); if (run !== me) return; await tell(say); }
+      if (run === me) { await tell('That’s the tour. Look around for yourself, or ask for a visit below.'); if (run === me) stop(); } };
+    hush.onclick = () => { quiet = !quiet; hush.setAttribute('aria-pressed', quiet); hush.textContent = quiet ? 'Sound on' : 'Sound off'; if (quiet) { speechSynthesis.cancel(); cut?.(); } }; addEventListener('pagehide', stop);
+    new IntersectionObserver(([e]) => { if (!e.isIntersecting) stop(); }).observe(rooms);
+  }
+}
 const pics = $('.pics'); if (pics) { const d = $('dialog.big'), im = $('img', d), all = $$('button', pics); let i = 0; const show = (n) => { i = (n + all.length) % all.length; const s = $('img', all[i]); im.src = s.dataset.full; im.alt = s.alt; $('p', d).textContent = `${s.alt}. ${i + 1} of ${all.length}`; }; all.forEach((b, n) => (b.onclick = () => { show(n); d.showModal(); })); $('[data-go="-1"]', d).onclick = () => show(i - 1); $('[data-go="1"]', d).onclick = () => show(i + 1); d.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') show(i - 1); if (e.key === 'ArrowRight') show(i + 1); }); d.onclick = (e) => { if (e.target === d) d.close(); }; }
-const pay = $('.pay'); if (pay) { const f = pay.elements, up = () => { const loan = +pay.dataset.price * (1 - f.down.value / 100), m = f.rate.value / 1200, n = 360, v = m ? (loan * m) / (1 - (1 + m) ** -n) : loan / n; $('output', pay).textContent = usd(v); $('.d', pay).textContent = `${f.down.value}%, ${usd((pay.dataset.price * f.down.value) / 100)}`; $('.r', pay).textContent = `${(+f.rate.value).toFixed(2)}%`; }; pay.oninput = up; up(); }
-$$('form[data-demo]').forEach((f) => (f.onsubmit = (e) => { e.preventDefault(); const p = $('.done', f); p.textContent = f.dataset.demo; p.hidden = false; }));
+const pay = $('.pay'); if (pay) { const f = pay.elements, up = () => { const loan = +pay.dataset.price * (1 - f.down.value / 100), m = f.rate.value / 1200, n = 360, v = m ? (loan * m) / (1 - (1 + m) ** -n) : loan / n; $('output', pay).textContent = usd(v); $('.d', pay).textContent = `${f.down.value}%, ${usd((pay.dataset.price * f.down.value) / 100)}`; $('.r', pay).textContent = `${(+f.rate.value).toFixed(2)}%`; }; pay.oninput = () => { pay.dataset.tried = 1; up(); }; up(); }
+// what the agent would get: the buyer's own words, and what they looked at only if they said so
+const visit = $('.visit');
+if (visit) visit.onsubmit = (e) => {
+  e.preventDefault(); const f = visit.elements, box = $('.inbox', visit), h = homes.find((h) => h.id === rooms.dataset.home), seen = seenAll()[h.id] ?? [], others = saved().filter((id) => id !== h.id).map((id) => homes.find((h) => h.id === id).name);
+  const rows = [['From', f.who.value.trim() || 'No name given'], ['Reach them at', f.how.value.trim()], ['When', f.when.value.trim() || 'Any time']];
+  if (f.share.checked) { rows.push(['Opened', seen.join(', ') || 'No rooms yet']); if (others.length) rows.push(['Also saved', others.join(', ')]); if (pay?.dataset.tried) rows.push(['Tried', `${$('.d', pay).textContent.split(',')[0]} down, ${$('output', pay).textContent} a month`]); }
+  box.textContent = ''; const el = (t, s, to = box) => { const x = document.createElement(t); x.textContent = s; to.append(x); return x; }; el('small', 'What the agent gets'); el('h3', `Visit request: ${h.name}`); const dl = el('dl', ''); for (const [k, v] of rows) { const d = el('div', '', dl); el('dt', k, d); el('dd', v, d); } if (!f.share.checked) el('p', 'They chose not to share what they looked at.'); el('p', 'This is a preview, so nothing was sent.');
+  box.hidden = false; box.scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth', block: 'nearest' });
+};
 
 // ---- Your name on it
 const yours = $('.yours form');

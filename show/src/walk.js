@@ -74,11 +74,11 @@ export function createWalk(box, opts) {
   // ---- The view from above
   let mode = 'air', cur = places[0], fly = null; const E = { ...HOME, h: SPACE, yaw: 0, pitch: -90, fov: 45 };
   const view = (y, p) => { const cy = Math.cos(y), sy = Math.sin(y), cp = Math.cos(p), sp = Math.sin(p); return [cy, -sy, 0, sy * cp, cy * cp, sp, -sy * sp, -cy * sp, cp]; };
-  const layer = box.querySelector('.pins'), pins = places.map((P, i) => { const b = document.createElement('button'); b.className = 'pin'; b.type = 'button'; const nm = document.createElement('span'); nm.className = 'pinname'; nm.textContent = P.town; b.append(nm); b.hidden = true; b.onclick = () => visit(i); layer.append(b); return b; });
+  const layer = box.querySelector('.pins'), pins = places.map((P, i) => { const b = document.createElement('button'); b.className = 'pin'; b.type = 'button'; const nm = document.createElement('span'); nm.className = 'pinname'; nm.textContent = P.town; b.setAttribute('aria-label', P.name); b.append(nm); b.hidden = true; b.onclick = () => visit(i); layer.append(b); return b; });
   const wideFix = () => Math.tan((E.fov * rad) / 2) * Math.max(1, E.h > 2e6 ? (cv.height / cv.width) * 0.95 : 1);
   const show = () => {
     const w = mode === 'walk', where = w ? 'walk' : fly ? 'fly' : 'air'; box.dataset.mode = where; const P = w ? street : fly?.to ?? null;
-    say('title', w ? P.name : fly?.to ? P.name : fly ? 'Back to space' : 'Pick a city'); say('note', w ? `${P.photos} real street photos${P.taken ? `, taken ${P.taken}` : ''}. Drag to look around.` : fly?.to ? 'Flying there' : fly ? '' : 'Tap a name on the globe. You fly down and land on the street.');
+    say('title', w ? P.name : fly?.to ? P.name : fly ? 'Back to space' : 'Pick a city'); say('note', w ? `${P.photos} real street photos${P.taken ? `, taken ${P.taken}` : ''}. Drag to look around.` : fly?.to ? 'Flying there' : fly ? '' : 'Pick one by name and you fly down to its street.');
     opts.onplace?.(P?.id ?? null, where);
   };
   const go = (v) => { auto = v; const b = find('auto'); if (b) { b.textContent = v ? 'Stop' : 'Walk for me'; b.setAttribute('aria-pressed', !!v); } };
@@ -99,6 +99,8 @@ export function createWalk(box, opts) {
       put.push({ b, x: W / 2 + (X / F / tz) * (H / 2), y: H / 2 - (up / F / tz) * (H / 2) });
     });
     // names of nearby cities fan out down a column beside their dots, so none covers another
+    // a phone has no room for them all, so one name shows at a time
+    if (W < 700) { const n = still ? 0 : Math.floor(performance.now() / 2600) % places.length; for (const p of put) { p.b.style.transform = `translate(${p.x}px,${p.y}px)`; p.b.style.setProperty('--dy', '0px'); p.b.classList.toggle('left', p.x > W / 2 + 20); p.b.classList.toggle('lit', p.b === pins[n]); } layer.classList.add('one'); return; } layer.classList.remove('one');
     put.sort((a, b) => a.y - b.y || a.x - b.x); const groups = []; for (const p of put) { const g = groups.find((g) => Math.abs(g[0].x - p.x) < 130 && Math.abs(g[g.length - 1].y - p.y) < 48); if (g) g.push(p); else groups.push([p]); }
     for (const g of groups) { const mid = g.reduce((n, p) => n + p.y, 0) / g.length; g.forEach((p, i) => { const right = i % 2 === 0 || g.length < 2, row = Math.floor(i / 2), rows = Math.ceil(g.length / 2), dy = (row - (rows - 1) / 2) * 50 + mid - p.y; p.b.style.transform = `translate(${p.x}px,${p.y}px)`; p.b.style.setProperty('--dy', `${dy}px`); p.b.classList.toggle('left', !right); }); }
   };

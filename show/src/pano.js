@@ -27,11 +27,11 @@ export function painter(cv, base) {
 export const fit = (fov, cv) => { const r = cv.clientWidth / cv.clientHeight; return r > 1.2 ? fov : (2 * Math.atan(Math.tan((fov * rad) / 2) * Math.min(1.42, 1.2 / r))) / rad; };
 
 /** box holds a canvas, .doors and any [data-room] buttons. rooms: [{pano, name, look, doors}] */
-export function createRooms(box, rooms, base, onroom) {
+export function createRooms(box, rooms, base, onroom, ontouch) {
   const cv = box.querySelector('canvas'), P = painter(cv, base), layer = box.querySelector('.doors'); if (!P) return null;
-  let at = 0, V = null, go = null, dirty = true, on = false, raf = 0, last = 0, vy = 0, idle = 0, touched = false; const chips = [...box.querySelectorAll('[data-room]')];
+  let at = 0, V = null, go = null, dirty = true, on = false, raf = 0, last = 0, vy = 0, idle = 0, touched = false, pan = null; const chips = [...box.querySelectorAll('[data-room]')];
   const start = (i) => { const r = rooms[i]; return { pano: r.pano, yaw: r.look[0], pitch: r.look[1], fov: fit(r.look[2], cv) }; };
-  let doors = []; const setDoors = () => { layer.textContent = ''; doors = (rooms[at].doors ?? []).map(([yaw, pitch, to, say]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'door'; b.innerHTML = '<i></i><span></span>'; b.lastChild.textContent = say; b.onclick = () => walk(to, yaw, pitch); layer.append(b); return { b, yaw, pitch }; }); };
+  let doors = []; const setDoors = () => { layer.textContent = ''; doors = (rooms[at].doors ?? []).map(([yaw, pitch, to, say]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'door'; b.innerHTML = '<i></i><span></span>'; b.lastChild.textContent = say; b.onclick = () => { ontouch?.(); walk(to, yaw, pitch); }; layer.append(b); return { b, yaw, pitch }; }); };
   const mark = () => { chips.forEach((c, i) => c.setAttribute('aria-pressed', i === at)); onroom?.(rooms[at], at); };
   async function walk(to, yaw, pitch) { if (go || to === at) return; const mine = (go = { to, t: 0, from: { ...V }, yaw, pitch, wait: true }); box.classList.add('busy'); wake(); try { await P.load(rooms[to].pano); mine.wait = false; } catch { go = null; } box.classList.remove('busy'); }
   const place = () => { const W = cv.clientWidth, H = cv.clientHeight, tz = Math.tan((V.fov * rad) / 2), c = Math.cos(V.pitch * rad), s = Math.sin(V.pitch * rad); for (const d of doors) { let a = (d.yaw - V.yaw) * TAU; const e = d.pitch * rad, x = Math.sin(a) * Math.cos(e), y0 = Math.cos(a) * Math.cos(e), z0 = Math.sin(e), y = y0 * c + z0 * s, z = z0 * c - y0 * s; d.b.hidden = !!go || y < 0.2; if (!d.b.hidden) d.b.style.transform = `translate(${W / 2 + (x / y / tz) * (H / 2)}px,${H / 2 - (z / y / tz) * (H / 2)}px)`; } };
@@ -39,8 +39,9 @@ export function createRooms(box, rooms, base, onroom) {
     raf = 0; const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!V) return; if (P.fresh()) dirty = true;
     if (go) {
       if (!go.wait) go.t = calm.matches ? 1 : Math.min(1, go.t + dt / 1.5); const e = ease(go.t), f = go.from; let dy = go.yaw == null ? 0 : go.yaw - f.yaw; dy -= Math.round(dy); const N = start(go.to), k = ease(clamp((go.t - 0.45) / 0.45, 0, 1)), A = { pano: f.pano, yaw: f.yaw + dy * ease(clamp(go.t * 1.8, 0, 1)), pitch: f.pitch + ((go.pitch ?? f.pitch) - f.pitch) * e, fov: f.fov * (1 - 0.62 * e) }, B = { ...N, fov: N.fov * (1.28 - 0.28 * ease(clamp((go.t - 0.4) / 0.6, 0, 1))) };
-      V = go.t >= 1 ? N : A; go.t >= 1 ? P.draw(N) : P.draw(A, B, k); if (go.t >= 1) { at = go.to; go = null; idle = 0; setDoors(); mark(); } dirty = true;
+      V = go.t >= 1 ? N : A; go.t >= 1 ? P.draw(N) : P.draw(A, B, k); if (go.t >= 1) { at = go.to; go = null; pan = null; idle = 0; setDoors(); mark(); } dirty = true;
     } else {
+      if (pan) { pan.t = calm.matches ? 1 : Math.min(1, pan.t + dt / 2.2); const e = ease(pan.t); V.yaw = pan.yaw + pan.dy * e + pan.on * 0.0035; V.pitch = pan.p0 + (pan.p1 - pan.p0) * e; if (!calm.matches && pan.t > 0.7) pan.on += dt; dirty = true; }
       if (Math.abs(vy) > 1e-5 && !pt.size) { V.yaw += vy; vy *= Math.exp(-dt * 4); dirty = true; }
       // a slow look round until someone takes over
       if (!touched && !calm.matches) { idle += dt; V.yaw = rooms[at].look[0] + Math.sin(idle * 0.16) * 0.045; dirty = true; }
@@ -48,13 +49,13 @@ export function createRooms(box, rooms, base, onroom) {
     }
     place(); const more = go || dirty || Math.abs(vy) > 1e-5 || !touched; dirty = false; if (on && more) raf = requestAnimationFrame(frame);
   };
-  const wake = () => { if (on && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }; const touch = () => { touched = true; dirty = true; wake(); };
+  const wake = () => { if (on && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }; const touch = () => { touched = true; if (pan) { pan = null; ontouch?.(); } dirty = true; wake(); };
   const pt = new Map(); let pinch = 0;
   cv.onpointerdown = (e) => { pt.set(e.pointerId, [e.clientX, e.clientY]); cv.setPointerCapture(e.pointerId); vy = 0; touch(); }; cv.onpointerup = cv.onpointercancel = (e) => { pt.delete(e.pointerId); pinch = 0; };
   cv.onpointermove = (e) => { const p = pt.get(e.pointerId); if (!p || !V || go) return; const k = (2 * Math.tan((V.fov * rad) / 2)) / cv.clientHeight; if (pt.size === 1) { vy = (-(e.clientX - p[0]) * k) / TAU; V.yaw += vy;  if (e.pointerType !== 'touch') V.pitch = clamp(V.pitch + ((e.clientY - p[1]) * k) / rad, -60, 60); } pt.set(e.pointerId, [e.clientX, e.clientY]); if (pt.size === 2) { const [a, b] = [...pt.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) V.fov = clamp((V.fov * pinch) / d, 35, 110); pinch = d; } touch(); };
   cv.addEventListener('keydown', (e) => { const d = { ArrowLeft: -0.02, ArrowRight: 0.02 }[e.key]; if (d && V) { V.yaw += d; e.preventDefault(); touch(); } });
-  chips.forEach((c, i) => (c.onclick = () => { const d = rooms[at].doors?.find((d) => d[2] === i); walk(i, d?.[0], d?.[1]); }));
+  const goto = (i) => { const d = rooms[at].doors?.find((d) => d[2] === i); return walk(i, d?.[0], d?.[1]); }; chips.forEach((c, i) => (c.onclick = () => { ontouch?.(); goto(i); }));
   new ResizeObserver(() => { P.size(); if (V && !touched && !go) V.fov = start(at).fov; dirty = true; wake(); }).observe(cv); new IntersectionObserver(([e]) => { on = e.isIntersecting; dirty = true; wake(); }).observe(box);
   P.load(rooms[0].pano).then(() => { V = start(0); setDoors(); mark(); box.classList.add('live'); wake(); rooms[0].doors?.forEach((d) => P.load(rooms[d[2]].pano).catch(() => {})); }).catch(() => {});
-  return { walk, get at() { return at; } };
+  return { goto, get at() { return at; }, get ready() { return !!V; }, get walking() { return !!go; }, face(yaw, pitch) { if (!V) return; let dy = yaw - V.yaw; dy -= Math.round(dy); touched = true; vy = 0; pan = { t: 0, on: 0, yaw: V.yaw, dy, p0: V.pitch, p1: pitch }; dirty = true; wake(); }, rest() { pan = null; } };
 }
