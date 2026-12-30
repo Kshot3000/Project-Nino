@@ -20,6 +20,17 @@ Notes:
 
 Rebuild: `blender -b --factory-startup --python tools/models/leaves.py -- maple` (one run for each of bark, maple, oak, locust, spruce, ornamental, shrub), then `... tools/models/trees.py -- maple oak honey_locust spruce ornamental shrub`.
 
+The near versions of maple, oak and honey locust have life-size leaves and about 11,900 triangles; the far versions stay under 500.
+
+three.js turns the normal round on the back of double-sided faces, which puts grey patches on leaf cards. The normals here already point out of the crown, so undo that on the `leaf` material:
+
+```js
+leaf.onBeforeCompile = (s) => {
+  s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>',
+    '#include <normal_fragment_begin>\n normal = normalize(vNormal); nonPerturbedNormal = normal;');
+};
+```
+
 ## cars/
 
 `sedan`, `suv`, `minivan`, `pickup`: generic, no brand, about 7300 to 8000 triangles and 85 KB each. Origin on the ground in the middle of the car. Three materials, so three draw calls per car type when instanced:
