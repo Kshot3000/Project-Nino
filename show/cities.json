@@ -46,5 +46,37 @@
   "taken": "May 2024",
   "who": "Hopen111",
   "source": "https://api.panoramax.xyz/#focus=pic&pic=cf745631-2d5e-4a45-8f82-db1674b88403"
+ },
+ {
+  "id": "ames-iowa",
+  "town": "Ames",
+  "state": "Iowa",
+  "lon": -93.66966,
+  "lat": 42.03369,
+  "at": [
+   -93.669652867,
+   42.033286179
+  ],
+  "levels": 9,
+  "photos": 42,
+  "taken": "September 2024",
+  "who": "Hopen111",
+  "source": "https://api.panoramax.xyz/#focus=pic&pic=b3cd36a7-94af-49a9-b354-8b9757d7c9c7"
+ },
+ {
+  "id": "norman-oklahoma",
+  "town": "Norman",
+  "state": "Oklahoma",
+  "lon": -97.43915,
+  "lat": 35.20745,
+  "at": [
+   -97.438999474,
+   35.20752653
+  ],
+  "levels": 9,
+  "photos": 39,
+  "taken": "July 2024",
+  "who": "Hopen111",
+  "source": "https://api.panoramax.xyz/#focus=pic&pic=8878adb5-9760-43af-a454-a5085f740d55"
  }
 ]
