@@ -101,7 +101,7 @@
     const caption = (t) => { $('#p-cap').textContent = t; $('#p-cap').classList.toggle('on', !!t); };
     addEventListener('message', (e) => {
       if (e.origin !== location.origin || !film || e.source !== film.contentWindow) return; const m = e.data ?? {};
-      if (m.type === 'nino:still' && /^data:image\/(jpeg|webp|png);base64,/.test(m.image)) for (const id of ['#p-poster', '#p-still']) { $(id).src = m.image; $(id).alt = `3D view of ${$('#p-title').textContent}`; }
+      if (m.type === 'nino:still' && /^data:image\/(jpeg|webp|png);base64,/.test(m.image)) { $('#p-still').src = m.image; $('#p-still').alt = `3D view of ${$('#p-title').textContent}`; }
       if (m.type !== 'nino:film') return; timers.forEach(clearTimeout); timers = [];
       if (m.state === 'playing') { ready = true; show.classList.add('playing'); caption(''); for (const [at, t] of [[600, 'Buyers fly over your neighborhood'], [8000, 'They see your home from every side'], [18400, 'They stand at your front door'], [22400, 'And here is what similar homes nearby sold for']]) timers.push(setTimeout(() => caption(t), at)); }
       else { caption(''); show.classList.remove('playing'); if (m.state === 'missing') { $('#p-stage').hidden = true; return; } $('#p-again').disabled = false; $('#p-again').textContent = ready ? 'Play again' : 'Play the flyover'; }
