@@ -34,7 +34,7 @@ addEventListener('message', (e) => {
   if (m.type === 'nino:did') { bridge = true; waiting.get(m.id)?.(m); }
   if (m.type === 'nino:did' || m.type === 'nino:at') { bridge = true; const place = m.place; if (place) here = place; if (m.home?.index != null && place) mem.home = { id: `${place}-${m.home.index}` }; else if (m.home?.address) mem.home = { address: m.home.address }; else if (m.type === 'nino:at' && !m.home) mem.home = null; keep(); }
 });
-const drive = (cmd, wait = bridge ? 6000 : 900) => new Promise((done) => { const f = frame(); if (!f?.contentWindow) { done(null); return; } const id = ++turn, t = setTimeout(() => { waiting.delete(id); done(null); }, wait); waiting.set(id, (m) => { clearTimeout(t); waiting.delete(id); done(m); }); f.contentWindow.postMessage({ type: 'nino:do', id, ...cmd }, location.origin); });
+const drive = (cmd, wait = bridge ? 8000 : 15000) => new Promise((done) => { const f = frame(); if (!f?.contentWindow) { done(null); return; } const id = ++turn, t = setTimeout(() => { waiting.delete(id); done(null); }, wait); waiting.set(id, (m) => { clearTimeout(t); waiting.delete(id); done(m); }); f.contentWindow.postMessage({ type: 'nino:do', id, ...cmd }, location.origin); });
 
 // ---- Answers. Each returns { say, homes?, acts?, go? }; go opens a page once the answer has been spoken
 const words = (s) => s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean), AB = { n: 'north', s: 'south', e: 'east', w: 'west', st: 'street', dr: 'drive', ln: 'lane', ct: 'court', rd: 'road', ave: 'avenue', av: 'avenue', pl: 'place', cir: 'circle', blvd: 'boulevard', pkwy: 'parkway', ter: 'terrace' };
@@ -137,9 +137,15 @@ async function step(d, by) {
   mem.at = to; const x = d.home[mem.list[to]]; mem.home = { id: x.id }; if (frame()) await drive({ do: by > 0 ? 'next' : 'back' }); return { say: `${to + 1} of ${mem.list.length}: ${money(x.price)} on ${x.street}, with ${brief(x)}.`, homes: [x] };
 }
 async function enter(d, cmd) {
-  const r = await drive(cmd), what = cmd.room ? `the ${{ living: 'living room', dining: 'dining room' }[cmd.room] ?? cmd.room}` : 'inside'; if (r?.ok) return { say: cmd.room ? `Here’s ${what}.` : 'Come on in. These rooms are an example, not the inside of the real house.' };
-  if (r && cmd.room) return { say: `I can’t show ${what} here. You can see the living room, kitchen, dining room, bedroom and bathroom.` };
-  const x = current(d) ?? d.home[mem.list[0]] ?? d.homes[0]; mem.home = { id: x.id }; return { say: `Opening the sample home on ${x.street}. ${cmd.room ? `Then we’ll go to ${what}.` : 'Then tap Look inside.'}`, go: link('inside', { n: x.i, hood: x.hood }), then: cmd };
+  // No home is open yet: open the one meant, by searching for exactly that one, then go in
+  let r = await drive(cmd);
+  if (r && !r.ok && !r.home) {
+    const n = location.search.match(/[?&]home=(\d+)/)?.[1], x = d.home[`${here}-${n}`] ?? current(d) ?? d.home[mem.list[mem.at]] ?? matches(d, { where: here })[0];
+    if (x && (await drive({ do: 'search', where: x.hood, min: x.price, max: x.price, beds: x.beds }, 25000))?.ok) r = await drive(cmd, 25000);
+  }
+  const what = cmd.room ? `the ${{ living: 'living room', dining: 'dining room' }[cmd.room] ?? cmd.room}` : 'inside'; if (r?.ok) return { say: cmd.room ? `Here’s ${what}.` : 'Come on in. These rooms are an example, not the inside of the real house.' };
+  if (r?.home && cmd.room) return { say: `I can’t show ${what} here. You can see the living room, kitchen, dining room, bedroom and bathroom.` };
+  const x = current(d) ?? d.home[mem.list[0]] ?? matches(d, { where: here })[0] ?? d.homes[0]; mem.home = { id: x.id }; return { say: `Opening the sample home on ${x.street}. ${cmd.room ? `Then we’ll go to ${what}.` : 'We’ll go straight in.'}`, go: link('inside', { n: x.i, hood: x.hood }), then: cmd };
 }
 
 // ---- Two optional AI models that run in the visitor's own browser, each fetched only when they ask for it
@@ -259,5 +265,5 @@ async function ask(what, shown, byVoice = false) {
 
 document.body.append(host); synth?.getVoices(); paint(); if (mem.open && !(mem.then && frame() && innerWidth < 600)) open(true); // on a phone the 3D view needs the room
 // Finish what was asked on the page before, once the 3D view answers
-if (mem.then && frame()) { const cmd = mem.then; mem.then = null; keep(); (async () => { for (let i = 0; i < 12; i++) { const r = await drive(cmd, 2500); if (r) { if (!r.ok) status(''); return; } } })(); }
+if (mem.then && frame()) { const cmd = mem.then; mem.then = null; keep(); (async () => { for (let i = 0; i < 12; i++) { if ((await drive(cmd, 8000))?.ok) return; await new Promise((t) => setTimeout(t, 1500)); } })(); }
 window.ninoGuide = Object.assign(G, { open: () => open(true), ask: (t) => { open(true); return ask(t, t); } });
