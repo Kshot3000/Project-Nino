@@ -7,4 +7,5 @@ Real photographs only. `npm run studio` builds it into `dist-studio/`, which is 
 - **Pictures:** `photos.json` lists the sources (Poly Haven, CC0). Street photos are CC BY-SA 4.0 and their credit must stay beside them, see `public/streets/LICENSE.txt`.
 - **The guided tour:** `tour` in `homes.json` lists its stops as room, direction (0–1 around), degrees up, and the line that is shown and read aloud. Say only what the picture shows.
 - Saved homes stay in the visitor's browser, and the rooms they opened stay in the tab. A visit request shows them only if the visitor ticks the box.
+- **Share cards:** `public/share/` holds the picture shown when a page is texted or posted. Redraw them with `node show/tools/share-cards.cjs <address of street.html>` after changing a home, the headline or the cities. The street card needs that address.
 - Homes, prices and facts are examples. Visit forms send nothing.
