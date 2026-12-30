@@ -2,3 +2,6 @@ node_modules
 dist
 .cache
 *.log
+tools/models/tex/
+tools/models/out/
+tools/models/__pycache__/
