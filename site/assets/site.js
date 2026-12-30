@@ -32,10 +32,14 @@
   const F = $('#filters'), cards = F ? $$('#results .home') : [];
   function filter() {
     if (!F) return; const hood = $('#f-hood').value, max = +$('#f-max').value || Infinity, beds = +$('#f-beds').value, only = $('#f-saved').checked, sort = $('#f-sort').value, key = sort.replace('-', ''), dir = sort[0] === '-' ? -1 : 1; let n = 0;
-    for (const c of [...cards].sort((a, b) => dir * (a.dataset[key] - b.dataset[key]))) { const d = c.dataset, on = (!hood || d.hood === hood) && +d.price <= max && +d.beds >= beds && (!only || saved.has(d.id)); c.hidden = !on; n += on; $('#results').append(c); }
+    for (const c of [...cards].sort((a, b) => dir * (a.dataset[key] - b.dataset[key]))) { const d = c.dataset, on = (!hood || d.hood === hood || d.town === hood) && (!$('#f-near').checked || d.train === '1') && +d.price <= max && +d.beds >= beds && (!only || saved.has(d.id)); c.hidden = !on; n += on; $('#results').append(c); }
     $('#count').textContent = `${n} ${n === 1 ? 'home' : 'homes'}`; $('#none').hidden = n > 0; $('#none').textContent = only && !saved.size ? 'You haven’t saved any homes yet. Use the heart on a home to keep it here.' : 'No homes match. Try a higher price or another neighborhood.'; $('#send-saved').hidden = !saved.size;
   }
-  if (F) { F.addEventListener('input', filter); F.addEventListener('submit', (e) => e.preventDefault()); $('#send-saved').addEventListener('click', () => openAsk(`My saved homes: ${cards.filter((c) => saved.has(c.dataset.id)).map((c) => `${$('.soft', c).textContent} (${$('b', c).textContent})`).join('; ')}`)); }
+  if (F) {
+    // The 3D map uses the same names, so a search can move between the two
+    const where = params.get('where'), max = +params.get('max'), beds = +params.get('beds'); if (where && [...$('#f-hood').options].some((o) => o.value === where)) $('#f-hood').value = where;
+    if (max > 0) { if (![...$('#f-max').options].some((o) => +o.value === max)) $('#f-max').append(h('option', { value: String(max) }, money(max))); $('#f-max').value = String(max); } if (beds >= 2) $('#f-beds').value = String(Math.min(5, beds)); $('#f-near').checked = params.get('near') === 'train';
+    F.addEventListener('input', filter); F.addEventListener('submit', (e) => e.preventDefault()); $('#send-saved').addEventListener('click', () => openAsk(`My saved homes: ${cards.filter((c) => saved.has(c.dataset.id)).map((c) => `${$('.soft', c).textContent} (${$('b', c).textContent})`).join('; ')}`)); }
   paint(); filter();
 
   // ---- Payment
@@ -46,14 +50,14 @@
   const L = $('[data-lookup]'), report = $('#report'), ABBR = { n: 'north', s: 'south', e: 'east', w: 'west', st: 'street', dr: 'drive', ln: 'lane', ct: 'court', rd: 'road', ave: 'avenue', av: 'avenue', pl: 'place', cir: 'circle', blvd: 'boulevard', pkwy: 'parkway', ter: 'terrace' };
   const words = (s) => s.toLowerCase().replace(/[.,]/g, ' ').replace(/\b(palatine|rolling meadows|arlington heights|mount prospect),? *(il|illinois)?( \d{5})?$/, (m, t, i, z, at) => (at > 0 ? '' : m)).split(/\s+/).filter(Boolean).map((w) => ABBR[w] ?? w);
   if (L) {
-    const q = $('#q'), hits = $('#hits'); let list = [], at = -1, turn = 0;
+    const maker = $('#maker'), q = $('#q'), hits = $('#hits'); let list = [], at = -1, turn = 0;
     const close = () => { hits.hidden = true; q.setAttribute('aria-expanded', 'false'); q.removeAttribute('aria-activedescendant'); at = -1; };
-    const go = (m) => { close(); if (m.href) { location.href = root + m.href; return; } q.value = m.rec[0]; if (report) { history.replaceState(null, '', `?address=${encodeURIComponent(m.rec[0])}`); void show(m.rec); } else location.href = `${root}home-value.html?address=${encodeURIComponent(m.rec[0])}`; };
+    const go = (m) => { close(); if (maker) { q.value = m.rec[0]; dispatchEvent(new CustomEvent('nino:pick', { detail: m.rec })); return; } if (m.href) { location.href = root + m.href; return; } q.value = m.rec[0]; if (report) { history.replaceState(null, '', `?address=${encodeURIComponent(m.rec[0])}`); void show(m.rec); } else location.href = `${root}home-value.html?address=${encodeURIComponent(m.rec[0])}`; };
     const find = async () => {
       const w = words(q.value), mine = ++turn; if (!w.length || w.join('').length < 2) { list = []; close(); return; }
       let d; try { d = await load(); } catch { if (mine === turn) { list = []; hits.replaceChildren(h('li', {}, 'The search didn’t load. Check your connection and try again.')); hits.hidden = false; } return; } if (mine !== turn) return;
       const ok = (s) => { const t = s.toLowerCase().split(' '); return w.every((x) => (/^\d+$/.test(x) ? t[0].startsWith(x) : t.some((y) => y.startsWith(x)))); };
-      const places = report ? [] : [...d.towns.filter((t) => ok(t[1])).map((t) => ({ text: t[1], sub: 'Town guide', href: `towns/${t[0]}.html` })), ...d.hoods.filter((x) => ok(x[1])).map((x) => ({ text: x[1], sub: 'Neighborhood', href: `neighborhoods/${x[0]}.html` }))];
+      const places = report || maker ? [] : [...d.towns.filter((t) => ok(t[1])).map((t) => ({ text: t[1], sub: 'Town guide', href: `towns/${t[0]}.html` })), ...d.hoods.filter((x) => ok(x[1])).map((x) => ({ text: x[1], sub: 'Neighborhood', href: `neighborhoods/${x[0]}.html` }))];
       list = [...places, ...d.homes.filter((r) => ok(r[0])).slice(0, 8).map((r) => ({ text: r[0], sub: `${d.hoods[r[1]][1]}${r[9][0] ? `, sold ${month(r[9][0][0])}` : ''}`, rec: r }))].slice(0, 8); at = -1;
       hits.replaceChildren(...(list.length ? list.map((m, i) => h('li', { role: 'option', id: `hit-${i}`, 'aria-selected': 'false', onpointerdown: (e) => { e.preventDefault(); go(m); } }, m.text, h('small', {}, m.sub))) : [h('li', {}, 'Nothing found. We cover streets in eight neighborhoods so far.')])); hits.hidden = false; q.setAttribute('aria-expanded', 'true');
     };
@@ -73,4 +77,5 @@
         h('div', {}, h('h2', {}, 'This home’s own sales'), sales.length ? table(['Sold', 'Price'], sales.map(([t, p]) => [month(t), money(p)])) : h('p', {}, 'The county shows no recorded sale for this address.'), h('div', { class: 'acts' }, h('button', { type: 'button', class: 'btn main', 'data-ask': `What my home is worth: ${street}, ${hood}` }, `Ask ${D.first} about this home`), h('a', { class: 'btn', href: see(street) }, 'See it in 3D')), h('p', { class: 'note' }, 'From Cook County Assessor records. They can be months behind or incomplete, and sales between family members may be included.')))));
     report.scrollIntoView({ block: 'start' });
   }
+  window.nino = { h, money, month, load, openAsk };
 }

@@ -22,6 +22,16 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run site
+      # The second design, from its own branch, at /new/. A problem there never holds up this site.
+      - uses: actions/checkout@v4
+        id: studio
+        continue-on-error: true
+        with: { ref: claude/project-thread-rsxrgj, path: studio-src, persist-credentials: false }
+      - if: steps.studio.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 8
+        working-directory: studio-src
+        run: npm ci && npm run studio && cp -r dist-studio ../dist-site/new
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist-site }
       - id: deploy

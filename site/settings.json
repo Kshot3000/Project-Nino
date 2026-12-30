@@ -1,6 +1,7 @@
 {
   "siteName": "Palatine Real Estate Watch",
   "preview": true,
+  "film": false,
   "liveSite": "https://palatinerealestatewatch.com",
   "color": "#0b6b4f",
   "agent": {

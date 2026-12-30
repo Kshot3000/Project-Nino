@@ -97,6 +97,16 @@ export const sell = {
   faq: [['Should I update before listing or sell as is?', 'It depends on the update and on who is likely to buy. {first} looks at it house by house.'], ['Is it a good time to sell?', 'A good market won’t rescue an overpriced home. Start with what has closed near you recently.']],
 };
 
+/** The plan on a seller's own page. */
+export const pitch = [
+  ['Walk through together', '{first} sees your home in person, notes what county records miss and settles the price with you.'],
+  ['Fix only what pays you back', 'You get a short list. Each item has to bring back more than it costs, or prevent a fight after inspection.'],
+  ['Show it at its best', 'Photos, video and drone, plus your street in 3D, so buyers can explore the block before they visit.'],
+  ['Launch in your strongest week', 'The work and the photos are scheduled so your home goes live ready, not half finished.'],
+  ['Listen and adjust early', '{first} follows up after showings and tells you what buyers said.'],
+  ['Negotiate for what you keep', 'Offers are compared on price, financing, contingencies and timing, through to closing.'],
+];
+
 export const faq = [
   ['Prices', [
     ['Why do Zillow, Redfin and other sites give different prices for the same home?', 'Each one runs its own model on broad regional data. They can’t see a floor plan premium, a corner lot or the work done inside. Recorded sales in the same subdivision tell you more.'],
