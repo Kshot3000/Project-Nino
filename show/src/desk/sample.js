@@ -12,6 +12,7 @@ export const sample = () => newHome({
     photo(6, 'Reading corner', 'A window onto the garden', [[0.3, 0.72, 4, 'Back to the bedroom']], 1068),
     photo(5, 'Terrace', '', [[0.37, 0.42, 1, 'Back to the front']], 1068),
   ],
+  comps: [['8 Example Street', 668000, 5, 2820, 4, 3], ['21 Sample Lane', 712000, 9, 3050, 4, 3], ['3 Sample Lane', 645000, 14, 2700, 4, 2], ['40 Example Street', 699000, 3, 3010, 4, 3], ['12 Placeholder Court', 634000, 19, 2880, 3, 3], ['5 Placeholder Court', 725000, 7, 2950, 4, 4]].map(([address, price, ago, sqft, beds, baths], i) => ({ id: `s${i}`, address, price: String(price), sold: day(-ago * 30).slice(0, 7), sqft: String(sqft), beds: String(beds), baths: String(baths), far: 0, county: false, on: true })),
   visitors: [
     { id: 'v1', at: `${day(-5)}T13:20`, name: 'Sam Ortiz', contact: '(555) 010-0142', agent: false, ok: true, told: false, feel: 'love', liked: ['Living room', 'Terrace'], note: 'The garden doors sold it for me.' },
     { id: 'v2', at: `${day(-5)}T13:45`, name: 'Priya Nair', contact: 'priya@example.com', agent: true, ok: true, told: true, feel: 'maybe', liked: ['Living room'], note: 'Wanted to know how old the roof is.' },

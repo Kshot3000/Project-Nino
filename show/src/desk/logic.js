@@ -6,7 +6,7 @@ const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const lower = (s) => (/^[A-Z][a-z ]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 const pct = (v, d) => (v === '' || v == null ? d : num(v));
 
-export const newHome = (o = {}) => ({ address: '', town: '', price: '', beds: '', baths: '', sqft: '', year: '', kind: 'House', status: 'For sale', features: '', open: '', link: '', owed: '', fee: '', costs: '', views: '', saves: '', showings: '', words: {}, photos: [], visitors: [], offers: [], ...o });
+export const newHome = (o = {}) => ({ address: '', town: '', price: '', beds: '', baths: '', sqft: '', year: '', kind: 'House', status: 'For sale', features: '', open: '', link: '', owed: '', fee: '', costs: '', views: '', saves: '', showings: '', growth: '', words: {}, photos: [], visitors: [], offers: [], comps: [], ...o });
 
 /** "4 beds, 3 baths, 2,900 sq ft", leaving out what isn't known. */
 export const facts = (h) => [num(h.beds) && count(num(h.beds), 'bed'), num(h.baths) && count(num(h.baths), 'bath'), num(h.sqft) && `${num(h.sqft).toLocaleString('en-US')} sq ft`].filter(Boolean).join(', ');
@@ -67,6 +67,27 @@ export function compare(h) {
   return L;
 }
 
+// ---- What the home should sell for
+
+const monthNo = (s) => (/^\d{4}-\d\d$/.test(s ?? '') ? +s.slice(0, 4) * 12 + +s.slice(5, 7) : 0), cut = (list, p) => { const s = [...list].sort((a, b) => a - b), i = (s.length - 1) * p, f = Math.floor(i); return s[f] + (s[Math.min(f + 1, s.length - 1)] - s[f]) * (i - f); };
+export const FEWEST = 4;
+/**
+ * Each sale brought to this home's size and to today, then the range without the extremes. The same method as site/assets/value.js, which
+ * tests/desk.test.mjs holds it to, except that the realtor can change the yearly price growth. now is a month such as "2027-01".
+ */
+export function price(h, now) {
+  const grow = pct(h.growth, 6) / 100, size = num(h.sqft), to5 = (n) => Math.round(n / 5000) * 5000;
+  const all = h.comps.map((c) => { const p = num(c.price), t = monthNo(c.sold), s = num(c.sqft); return { ...c, value: p && t ? p * (1 + (grow * Math.max(0, monthNo(now) - t)) / 12) * (size && s ? Math.sqrt(size / s) : 1) : 0 }; }), v = all.filter((c) => c.on && c.value).map((c) => c.value);
+  if (v.length < FEWEST) return { all, used: v.length }; return { all, used: v.length, low: to5(cut(v, 0.15)), mid: to5(cut(v, 0.5)), high: to5(cut(v, 0.85)) };
+}
+/** How an asking price sits against the range, in one sentence. */
+export function priceSay(r, ask) { if (!r.mid) return ''; if (!ask) return 'Add an asking price to see where it lands.'; if (ask > r.high) return `The asking price is ${usd(ask - r.high)} above what similar homes point to. Buyers may wait for it to drop.`; if (ask < r.low) return `The asking price is ${usd(r.low - ask)} below the range. That can draw several offers, or leave money behind.`; return 'The asking price is inside the range.'; }
+/** County records are [address, place, year, size, beds, baths, style, x, z, [[month, price], ...]]. */
+export const fromCounty = ({ o, sale, far }) => ({ id: `c-${o[0]}`.replace(/[^\w-]+/g, '-').slice(0, 40), address: o[0], price: String(sale[1]), sold: sale[0], sqft: String(o[3] || ''), beds: String(o[4] || ''), baths: String(o[5] || ''), far: Math.round(far * 3.281), county: true, on: true });
+const plain = (s) => String(s).toLowerCase().replace(/[.,#]/g, ' ').replace(/\b(street|st|road|rd|avenue|ave|drive|dr|lane|ln|court|ct|place|pl|circle|cir|boulevard|blvd|terrace|ter|parkway|pkwy|way|north|south|east|west|n|s|e|w)\b/g, (w) => ({ street: 'st', road: 'rd', avenue: 'ave', drive: 'dr', lane: 'ln', court: 'ct', place: 'pl', circle: 'cir', boulevard: 'blvd', terrace: 'ter', parkway: 'pkwy', north: 'n', south: 's', east: 'e', west: 'w' })[w] ?? w).replace(/\s+/g, ' ').trim();
+/** Homes in the records whose address starts with or holds what was typed. */
+export function findHome(records, typed, max = 6) { const q = plain(typed); if (q.length < 3 || !/\d/.test(q)) return []; const bits = q.split(' '), hit = records.homes.filter((r) => { const a = plain(r[0]).split(' '); return a[0].startsWith(bits[0]) && (bits.length === 1 || a[0] === bits[0]) && bits.slice(1).every((b) => a.slice(1).some((w) => w.startsWith(b))); }); return hit.slice(0, max); }
+
 // ---- Visitors and the seller
 
 const FEEL = { love: 'loved it', maybe: 'might come back', no: 'said it isn’t for them' };
@@ -114,6 +135,7 @@ export function cleanHome(o) {
   if (o.sample === true) h.sample = true;
   const ids = new Set(h.photos.map((p) => p.id)); h.photos.forEach((p) => (p.doors = p.doors.filter((d) => ids.has(d.to) && d.to !== p.id)));
   h.visitors = arr(o.visitors, 2000).map((v) => ({ id: id(v.id), at: text(v.at, 40), name: text(v.name, 80), contact: text(v.contact, 120), agent: !!v.agent, ok: !!v.ok, told: !!v.told, feel: FEEL[v.feel] ? v.feel : '', liked: (Array.isArray(v.liked) ? v.liked : []).slice(0, 20).map((x) => text(x, 60)).filter(Boolean), note: text(v.note) }));
+  h.comps = arr(o.comps, 40).map((c) => ({ id: id(c.id), address: text(c.address, 80), price: text(c.price, 20), sold: monthNo(c.sold) ? c.sold : '', sqft: text(c.sqft, 10), beds: text(c.beds, 5), baths: text(c.baths, 5), far: num(c.far), county: !!c.county, on: !!c.on }));
   h.offers = arr(o.offers, 100).map((x) => ({ id: id(x.id), from: text(x.from, 80), price: text(x.price, 20), credit: text(x.credit, 20), deposit: text(x.deposit, 20), close: text(x.close, 10), pay: x.pay === 'Cash' ? 'Cash' : 'Loan', approved: !!x.approved, inspect: !!x.inspect, appraise: !!x.appraise, sell: !!x.sell }));
   return h;
 }
