@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "site": "npm run build && node site/build.mjs",
     "test": "vitest run tests && node shared/ask.test.mjs"
   },
   "devDependencies": {

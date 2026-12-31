@@ -1,0 +1,45 @@
+name: Publish the site
+on:
+  push:
+    branches: [claude/project-thread-dpop3b]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      # The voice guide's optional AI models. Without them the site still builds and the guide doesn't offer them.
+      - uses: actions/cache@v4
+        with: { path: site/ai/out/models, key: "guide-models-${{ hashFiles('site/ai/models.sha256') }}" }
+      - run: npm ci --ignore-scripts && npm run build
+        working-directory: site/ai
+        continue-on-error: true
+        timeout-minutes: 6
+      - run: npm run site
+      # The second design, from its own branch, at /new/. A problem there never holds up this site.
+      - uses: actions/checkout@v4
+        id: studio
+        continue-on-error: true
+        with: { ref: claude/project-thread-rsxrgj, path: studio-src, persist-credentials: false }
+      - if: steps.studio.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 8
+        working-directory: studio-src
+        run: npm ci && npm run studio && cp -r dist-studio ../dist-site/new
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist-site }
+      - id: deploy
+        uses: actions/deploy-pages@v4

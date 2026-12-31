@@ -1,0 +1,6 @@
+// Works out the meaning of each example once, so visitors' browsers don't have to. Run "npm run vectors" here after changing examples or answers.
+import { env, pipeline } from '@huggingface/transformers'; import { readFileSync, writeFileSync, existsSync } from 'node:fs'; import { items } from './meaning.mjs';
+env.allowRemoteModels = false; env.localModelPath = new URL('out/models/', import.meta.url).pathname; const file = new URL('vectors.json', import.meta.url), old = existsSync(file) ? JSON.parse(readFileSync(file)) : {}, all = [...new Set(items(JSON.parse(readFileSync(new URL('../../dist-site/data/guide-answers.json', import.meta.url)))).map(([t]) => t))], need = all.filter((t) => !old[t]);
+const run = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', { dtype: 'q8' }), out = {};
+for (let i = 0; i < need.length; i++) { const v = (await run(need[i], { pooling: 'mean', normalize: true })).data; old[need[i]] = Buffer.from(Int8Array.from(v, (x) => Math.max(-127, Math.min(127, Math.round(x * 256)))).buffer).toString('base64'); }
+for (const t of all) out[t] = old[t]; writeFileSync(file, JSON.stringify(out, null, 0).replaceAll('","', '",\n"')); console.log(`${all.length} examples, ${need.length} new`);

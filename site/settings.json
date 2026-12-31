@@ -1,0 +1,37 @@
+{
+  "siteName": "Palatine Real Estate Watch",
+  "preview": true,
+  "film": true,
+  "liveSite": "https://palatinerealestatewatch.com",
+  "color": "#0b6b4f",
+  "agent": {
+    "name": "Michael Mandile",
+    "first": "Michael",
+    "title": "Real estate broker",
+    "photo": "img/agent.jpg",
+    "phone": "847-322-8827",
+    "email": "michael@themlpg.com",
+    "brokerage": "Mandile + Lorimer Property Group, in affiliation with Compass",
+    "office": "11 S Evergreen Ave, Arlington Heights, IL 60005",
+    "leads": "",
+    "brokerageSite": "https://www.plumgroverealestate.com",
+    "listingSearch": "https://www.plumgroverealestate.com/homes-for-sale-search",
+    "reviews": "https://maps.google.com/maps?cid=387468941489858896"
+  },
+  "headline": "Palatine homes, street by street",
+  "intro": "Walk the block in 3D, look up what any house last sold for, and ask Michael, who has lived here for 34 years.",
+  "bioShort": "Michael grew up in Palatine, raised his own family here, and helps people buy and sell across the northwest suburbs. He tracks prices by subdivision, because that is where they are really set.",
+  "figures": [
+    ["34 years", "living in Palatine"],
+    ["2018–2025", "Top Producer, Chicago Association of Realtors"],
+    ["5.0", "average across 16 Google reviews"]
+  ],
+  "awards": [
+    ["2018", "Rookie of the Year", "Chicago Association of Realtors, out of more than 2,200 rookie brokers."],
+    ["2018–2025", "Top Producer", "Chicago Association of Realtors, every year since."],
+    ["2017–2025", "Who’s Who in Real Estate", "Chicago Agent Magazine, nine years in a row."],
+    ["2017–2025", "Top Producing Team", "The Mandile Lorimer Group: more than 1,100 transactions and $300 million in sales over five years."]
+  ],
+  "values": ["Customer service", "Loyalty", "Integrity", "Energy", "Negotiations", "Triumph"],
+  "towns": ["Palatine", "Rolling Meadows", "Arlington Heights", "Mount Prospect"]
+}
