@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import '../site/assets/value.js';
 import { cleanHome, cleanPeople, compare, csv, drafts, facts, findHome, followUp, fromCounty, net, newHome, nextMessage, nextSteps, price, priceSay, queue, reach, route, today, update, waiting, wordCheck } from '../show/src/desk/logic.js';
+import { monthly, visitDays, visitNote } from '../show/src/desk/buyer.js';
+import buyerText from '../show/src/desk/buyer.js?raw';
+import walkText from '../show/src/desk/flat-walk.js?raw';
+import { homePage } from '../show/src/desk/share.js';
 
 const photo = (id, doors = [], name = '') => ({ id, name, note: '', w: 3, h: 2, doors: doors.map((to) => ({ x: 0.5, y: 0.5, to, say: '' })) });
 
@@ -61,4 +65,14 @@ describe('follow-ups', () => {
   it('keeps someone who called apart from the open house', () => { const c = v({ home: 'h1' }), home = { ...h, id: 'h1' }; expect(queue([home], [c], day)[0].h).toBe(home); expect(nextMessage(c, home)).toContain('good to hear from you about 14 Oak St'); expect(update(home).figures).toEqual([]); expect(queue([], [c], day)[0].h).toBe(null); });
   it('counts days on the realtor’s calendar', () => { expect(today(1, new Date(2026, 11, 31, 23, 30))).toBe('2027-01-01'); expect(today(30, new Date(2027, 0, 31))).toBe('2027-03-02'); });
   it('cleans people from a saved copy', () => { const [p] = cleanPeople([{ id: '<i>', name: 5, due: 'soon', ok: 1 }, 7]); expect(p).toMatchObject({ id: 'i', name: '', due: '', ok: true, liked: [] }); expect(cleanPeople('x')).toEqual([]); });
+});
+
+describe('the page buyers get', () => {
+  const agent = { name: 'Dana Lee', firm: 'Elm Realty', phone: '(555) 010-0100', email: 'dana@example.com' }, h = { ...newHome({ address: '14 Oak St', price: '400000', tax: '7,200', hoa: '150' }), words: {} };
+  it('works out a month', () => { const m = monthly({ price: '$400,000', down: '20', rate: '6', tax: '7,200', fee: '150', insurance: '1200' }); expect(m.loan).toBe(320000); expect(m.parts).toEqual([['Loan', 1919], ['Property tax', 600], ['Association fee', 150], ['Home insurance', 100]]); expect(m.total).toBe(2769); expect(monthly({ price: 360000, down: '0', rate: '0' }).total).toBe(1000); expect(monthly({ price: 360000, down: '100', rate: '6' }).total).toBe(0); });
+  it('says nothing about a loan until the buyer types one', () => { for (const x of [{}, { down: '20' }, { rate: '6' }, { down: '120', rate: '6' }, { down: '20', rate: '65' }]) expect(monthly({ price: 400000, ...x })).toBe(null); expect(monthly({ price: '', down: '20', rate: '6' })).toBe(null); const page = homePage(h, [], agent, '#1f4b3a'); expect(page).toContain('name="rate" inputmode="decimal" autocomplete="off">'); });
+  it('writes the visit request', () => { expect(visitNote({ host: 'Dana Lee', who: 'Sam', home: '14 Oak St', day: 'Saturday, January 2', time: 'morning', ask: 'How old is the roof?' })).toBe('Hi Dana, this is Sam. I’d like to see 14 Oak St on Saturday, January 2, in the morning. Does that work? How old is the roof?'); expect(visitNote({})).toBe('Hi. I’d like to see the home. When could I come by?'); expect(visitNote({ home: 'it', time: 'evening' })).toContain('see it, any day in the evening.'); });
+  it('offers days from tomorrow, across a new year', () => { const d = visitDays(new Date(2026, 11, 31, 23, 30), 2); expect(d).toEqual(['Friday, January 1', 'Saturday, January 2']); });
+  it('shows only ways to reach the agent that exist', () => { const p = homePage(h, [], agent, ''); expect(p).toContain('id="bytext"'); expect(p).toContain('id="bymail"'); const q = homePage(h, [], { name: 'Dana' }, ''); expect(q).not.toContain('id="visit"'); expect(homePage(h, [], { ...agent, phone: '', email: 'a@b.co?bcc=x@y.z' }, '')).not.toContain('id="visit"'); const s = homePage({ ...h, status: 'Sold' }, [], agent, ''); expect(s).not.toContain('id="cost"'); expect(s).not.toContain('id="visit"'); });
+  it('stays one file: no imports, and nothing that ends the script early', () => { for (const t of [buyerText, walkText]) { expect(t).not.toMatch(/^import /m); expect(t).not.toMatch(/<\/script|<!--/i); } const names = (t) => [...t.matchAll(/^(?:export )?(?:const|let|function|class) (\w+)/gm)].map((m) => m[1]); expect(names(buyerText).filter((n) => names(walkText).includes(n))).toEqual([]); const evil = homePage({ ...h, address: '</script><script>x()' }, [], { ...agent, name: '"><img src=x>' }, ''); expect(evil.match(/<script/g)).toHaveLength(1); expect(evil).not.toContain('<img src=x>'); });
 });
