@@ -2,14 +2,14 @@
 import * as L from './logic.js';
 const AGAIN = [['3', 'In 3 days'], ['7', 'In a week'], ['30', 'In a month'], ['', 'No need'], ['stop', 'They asked me to stop']];
 
-export function PEOPLE(homes, people, { el, btn, modal, tick, toast, copy, save, savePeople, render, uid, agent }) {
+export function PEOPLE(homes, people, { el, btn, modal, tick, toast, copy, save, savePeople, render, uid, agent, plan }) {
   const all = L.queue(homes, people), now = all.filter((x) => x.when === 'now'), later = all.filter((x) => x.when === 'later'), keep = (v, h) => (people.includes(v) ? savePeople() : save(h));
   const day = (s) => new Date(`${s}T12:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   const done = (v, h, pick) => { const old = { told: v.told, due: v.due, ok: v.ok }; v.told = true; v.due = /^\d+$/.test(pick) ? L.today(+pick) : ''; if (pick === 'stop') v.ok = false; keep(v, h); render(); toast(pick === 'stop' ? `${v.name} won’t come up again` : v.due ? `${v.name} comes back ${day(v.due)}` : `${v.name} is done`, () => { Object.assign(v, old); keep(v, h); render(); }); };
   const row = ({ v, h, when }) => {
     const msg = L.nextMessage(v, h, agent), how = L.reach(v), to = v.contact.trim(), href = how === 'email' ? `mailto:${to}?subject=${encodeURIComponent(h?.address || 'Your home search')}&body=${encodeURIComponent(msg)}` : `sms:${to.replace(/[^\d+]/g, '')}?&body=${encodeURIComponent(msg)}`;
     return el('article', { class: 'person' }, el('div', { class: 'who' }, el('h4', {}, v.name || 'No name'), el('p', {}, [h?.address || (h ? 'New home' : ''), h?.sample ? 'example' : '', to].filter(Boolean).join(', ')), el('p', {}, [{ love: 'Loved it', maybe: 'Might come back', no: 'Not for them' }[v.feel], v.agent ? 'Has an agent' : '', v.liked.length ? `Liked: ${v.liked.join(', ')}` : ''].filter(Boolean).join('. ')), v.note ? el('p', { class: 'said' }, people.includes(v) ? v.note : `“${v.note}”`) : ''),
-      el('div', { class: 'reply' }, when === 'later' ? el('p', {}, el('b', {}, day(v.due))) : el('p', {}, msg), el('div', { class: 'acts' }, el('a', { class: when === 'later' ? 'btn quiet' : 'btn', href }, how === 'email' ? 'Open in email' : 'Open in messages'), when === 'later' ? '' : btn('Copy', () => copy(msg), true),
+      el('div', { class: 'reply' }, when === 'later' ? el('p', {}, el('b', {}, day(v.due))) : el('p', {}, msg), el('div', { class: 'acts' }, el('a', { class: when === 'later' ? 'btn quiet' : 'btn', href }, how === 'email' ? 'Open in email' : 'Open in messages'), when === 'later' ? '' : btn('Copy', () => copy(msg), true), v.agent ? '' : btn('Plan a showing', () => plan({ name: v.name, contact: v.contact, home: h?.id ?? '' }), true),
         // someone with their own agent gets one thank-you, never a chase
         v.agent && h ? btn('Done', () => done(v, h, ''), true) : el('label', { class: 'again' }, when === 'later' ? 'Move to' : 'I sent it. Remind me again', el('select', { onchange: (e) => e.target.value !== '-' && done(v, h, e.target.value) }, el('option', { value: '-' }, 'Choose'), AGAIN.map(([k, t]) => el('option', { value: k }, t)))))));
   };

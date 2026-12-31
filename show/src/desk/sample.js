@@ -24,3 +24,8 @@ export const sample = () => newHome({
     { id: 'o3', from: 'Offer C', price: '695000', credit: '4000', deposit: '14000', close: day(40), pay: 'Loan', approved: true, inspect: false, appraise: true, sell: true },
   ],
 });
+/** Two showings of the example home: one tomorrow, and one that is over and waits for an answer. */
+export const sampleVisits = () => [
+  { id: 'sv1', home: 'sample', place: '14 Example Street', day: day(1), time: '14:00', mins: 30, name: 'Jo Rivera', contact: '(555) 010-0188', agent: false, note: 'Park on the street. The gate sticks.', feel: '', word: '' },
+  { id: 'sv2', home: 'sample', place: '14 Example Street', day: day(-1), time: '11:00', mins: 30, name: 'Alex Chen', contact: 'alex@example.com', agent: true, note: '', feel: '', word: '' },
+];
