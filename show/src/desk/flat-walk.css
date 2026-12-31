@@ -1,0 +1,7 @@
+.fw-view { position: absolute; inset: 0; overflow: hidden; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; } .fw-view:active { cursor: grabbing; }
+.fw-room { position: absolute; } .fw-room img { width: 100%; height: 100%; display: block; object-fit: cover; pointer-events: none; }
+.fw-leaving { pointer-events: none; } .fw-leaving .fw-door { visibility: hidden; }
+.fw-door { position: absolute; width: 52px; height: 52px; margin: -26px 0 0 -26px; padding: 0; border: 0; background: none; color: #13211b; font: inherit; font-weight: 650; cursor: pointer; }
+.fw-door i { position: absolute; inset: 0; border-radius: 50%; border: 3px solid #fff; background: rgb(255 255 255 / .28); box-shadow: 0 2px 14px rgb(0 0 0 / .4); transition: transform .3s, background .3s; } .fw-door i::after { content: ''; position: absolute; inset: 14px; border-radius: 50%; background: #fff; }
+.fw-door:hover i { transform: scale(1.12); background: rgb(255 255 255 / .5); } .fw-door:focus-visible { outline: 0; } .fw-door:focus-visible i { outline: 3px solid #b84a22; outline-offset: 3px; }
+.fw-door span { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: #fff; border-radius: 99px; padding: 5px 14px; font-size: .95rem; }

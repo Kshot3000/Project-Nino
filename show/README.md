@@ -9,3 +9,21 @@ Real photographs only. `npm run studio` builds it into `dist-studio/`, which is 
 - Saved homes stay in the visitor's browser, and the rooms they opened stay in the tab. A visit request shows them only if the visitor ticks the box.
 - **Share cards:** `public/share/` holds the picture shown when a page is texted or posted. Redraw them with `node show/tools/share-cards.cjs <address of street.html>` after changing a home, the headline or the cities. The street card needs that address.
 - Homes, prices and facts are examples. Visit forms send nothing.
+
+## The realtor tools (`desk.html`)
+
+A realtor adds a home once, and every tool works from it. `src/desk/` holds the code:
+
+| File | What it does |
+| --- | --- |
+| `logic.js` | Listing words, the fair housing check, offers, follow-ups, seller update. No page code, tested by `tests/desk.test.mjs` |
+| `flat-walk.js` | The walk-through made from ordinary photos. It must stay free of imports, because `share.js` puts it as text inside the file a realtor sends out |
+| `share.js` | Writes one home as a single HTML file that needs no server |
+| `cards.js` | Draws the square post, the story and the flyer |
+| `store.js` | Keeps homes, visitors and photos in the browser (IndexedDB) and makes photos smaller |
+| `desk.js`, `desk.css` | The page itself |
+| `sample.js` | The example home a first visit starts with |
+
+- Nothing is sent to a server. Clearing the browser removes everything, so realtors are told to save a copy under **Your details**.
+- When a saved home gains a field, add it to `newHome` and `cleanHome` in `logic.js`, so that older copies still open.
+- The fair housing check finds common phrases only. Add one to `RULES` with a test for a phrase that must be flagged and one that must not.

@@ -9,6 +9,8 @@ import cities from '../cities.json';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], base = document.body.dataset.base, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), ease = (x) => x * x * (3 - 2 * x), mix = (a, b, t) => a + (b - a) * t;
 const usd = (n) => '$' + Math.round(n).toLocaleString('en-US');
 paint();
+// the realtor's workspace is a page of its own, loaded only there
+if ($('.desk')) import('./desk/desk.js');
 
 // ---- The first screen: a framed room you scroll into, then walk through
 const walkin = $('.walkin');
