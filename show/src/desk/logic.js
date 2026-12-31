@@ -118,14 +118,14 @@ export function nextMessage(v, h, agent = {}) {
 export const reach = (v) => { const c = String(v.contact ?? '').trim(); return /^\S+@\S+\.\S+$/.test(c) ? 'email' : c.replace(/\D/g, '').length >= 7 ? 'phone' : ''; };
 
 /** The seller's update: figures and what people said, never names or contact details. */
-export function update(h) {
+export function update(h, shown = { count: 0, feels: [], comments: [] }) {
   const V = h.visitors, liked = {}; for (const v of V) for (const r of v.liked ?? []) liked[r] = (liked[r] ?? 0) + 1;
-  const top = Object.entries(liked).sort((a, b) => b[1] - a[1]), feel = (k) => V.filter((v) => v.feel === k).length;
-  const figures = [[num(h.views), 'saw it online'], [num(h.saves), 'saved it'], [num(h.showings), 'private showings'], [V.length, 'came to the open house'], [h.offers.filter((o) => num(o.price)).length, 'offers']].filter(([n]) => n);
+  const top = Object.entries(liked).sort((a, b) => b[1] - a[1]), feel = (k) => [...V.map((v) => v.feel), ...shown.feels].filter((f) => f === k).length;
+  const figures = [[num(h.views), 'saw it online'], [num(h.saves), 'saved it'], [num(h.showings) + shown.count, 'private showings'], [V.length, 'came to the open house'], [h.offers.filter((o) => num(o.price)).length, 'offers']].filter(([n]) => n);
   const says = []; if (V.length) says.push(`${count(V.length, 'person', 'people')} came to the open house.`);
   const moods = ['love', 'maybe', 'no'].filter(feel).map((k) => `${feel(k)} ${FEEL[k]}`); if (moods.length) says.push(`${list(moods)}.`.replace(/^./, (c) => c.toUpperCase()));
   if (top.length) says.push(`What they liked most: ${list(top.slice(0, 3).map(([r, n]) => `the ${lower(r)} (${n})`))}.`);
-  return { figures, says, liked: top, comments: V.map((v) => v.note?.trim()).filter(Boolean) };
+  return { figures, says, liked: top, comments: [...V.map((v) => v.note?.trim()).filter(Boolean), ...shown.comments] };
 }
 
 /** What to do next for this home, most useful first: [{ tab, say }]. */
