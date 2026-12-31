@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cleanHome, compare, csv, drafts, facts, followUp, net, newHome, nextSteps, reach, route, update, wordCheck } from '../show/src/desk/logic.js';
+import '../site/assets/value.js';
+import { cleanHome, compare, csv, drafts, facts, findHome, followUp, fromCounty, net, newHome, nextSteps, price, priceSay, reach, route, update, wordCheck } from '../show/src/desk/logic.js';
 
 const photo = (id, doors = [], name = '') => ({ id, name, note: '', w: 3, h: 2, doors: doors.map((to) => ({ x: 0.5, y: 0.5, to, say: '' })) });
 
@@ -37,4 +38,16 @@ describe('walk-through', () => {
   it('goes through the doorways in order', () => expect(route([photo('a', ['c']), photo('b'), photo('c', ['a', 'd']), photo('d')])).toEqual(['a', 'c', 'd', 'b']));
   it('counts only photos nobody can walk to', () => { const h = newHome({ photos: [photo('a', ['b']), photo('b'), photo('c')] }); expect(nextSteps(h).map((s) => s.say)).toContain('Join 1 photo to the walk-through'); });
   it('drops anything odd from a saved copy', () => { const h = cleanHome({ address: { x: 1 }, price: 5, photos: [{ ...photo('a', ['gone', 'b']) }, photo('b'), { id: '<b>' }, null], offers: 'no', evil: 1 }); expect(h.address).toBe(''); expect(h.price).toBe('5'); expect(h.photos.map((p) => p.id)).toEqual(['a', 'b']); expect(h.photos[0].doors.map((d) => d.to)).toEqual(['b']); expect(h).not.toHaveProperty('evil'); expect(h.offers).toEqual([]); expect(cleanHome(null)).toBe(null); });
+});
+
+describe('price', () => {
+  const rec = (a, size, sales, x = 0) => [a, 0, 1960, size, 3, 2, '1 Story', x, 0, sales], me = rec('9 North Elm Street', 1500, []);
+  const homes = [me, rec('1 Elm St', 1400, [['2026-02', 401000]], 10), rec('2 Elm St', 1650, [['2025-07', 455000]], 20), rec('3 Elm St', 1500, [['2024-11', 372000]], 30), rec('4 Elm St', 1300, [['2026-09', 390000]], 40), rec('5 Elm St', 1700, [['2025-12', 467000]], 50)], V = globalThis.homeValue, now = 2027 * 12 + 1, near = V.similar(me, homes, now, 8);
+  const h = newHome({ sqft: '1500', comps: near.map(fromCounty) });
+  it('agrees with the main site’s method, which was tested on past sales', () => { const { low, mid, high } = price(h, '2027-01'); expect(near).toHaveLength(5); expect({ low, mid, high }).toEqual(V.range(me, near, now)); });
+  it('leaves out unticked sales and waits for four', () => { const c = h.comps.map((x, i) => ({ ...x, on: i < 3 })); const r = price({ ...h, comps: c }, '2027-01'); expect(r.used).toBe(3); expect(r.mid).toBeUndefined(); expect(priceSay(r, 5)).toBe(''); });
+  it('ignores a sale with no price or month, and does not discount a future one', () => { expect(price({ ...h, comps: [{ price: '', sold: '2026-01', on: true }, { price: '5', sold: '', on: true }] }, '2027-01').used).toBe(0); expect(price({ ...h, comps: [{ price: '100', sold: '2028-01', sqft: '1500', on: true }] }, '2027-01').all[0].value).toBe(100); });
+  it('says where the asking price sits', () => { const r = { low: 400000, mid: 420000, high: 440000 }; expect(priceSay(r, 450000)).toContain('$10,000 above'); expect(priceSay(r, 390000)).toContain('$10,000 below'); expect(priceSay(r, 440000)).toContain('inside'); });
+  it('finds an address however it is written', () => { const d = { homes }; for (const q of ['9 n elm', '9 Elm St', '9 North Elm Street', '9 elm street']) expect(findHome(d, q).map((r) => r[0]), q).toEqual(['9 North Elm Street']); expect(findHome(d, 'elm')).toEqual([]); expect(findHome(d, '9 oak')).toEqual([]); });
+  it('keeps sales in a saved copy', () => { const c = cleanHome(JSON.parse(JSON.stringify(h))); expect(c.comps).toEqual(h.comps); });
 });

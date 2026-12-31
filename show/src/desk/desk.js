@@ -8,12 +8,13 @@ import * as L from './logic.js';
 import { draw, goodLink, KINDS } from './cards.js';
 import { homePage } from './share.js';
 import { sample } from './sample.js';
+import { PRICE } from './price.js';
 
 /** Makes an element. Text always goes in as text, never as markup. */
 const flat = (kids) => kids.flat(9).filter((x) => x != null && x !== false && x !== ''), el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (v === false || v == null) continue; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v === true ? '' : v); e.append(...flat(kids)); return e; };
 const btn = (text, onclick, quiet, props = {}) => el('button', { type: 'button', class: quiet ? 'btn quiet' : 'btn', onclick, ...props }, text);
 const $ = (s, r = document) => r.querySelector(s), root = $('.desk'), base = document.body.dataset.base, act = () => getComputedStyle(document.documentElement).getPropertyValue('--act').trim() || '#1f4b3a';
-const TABS = [['home', 'Home'], ['words', 'Words'], ['posts', 'Posts and flyer'], ['open', 'Open house'], ['offers', 'Offers'], ['seller', 'Seller']];
+const TABS = [['home', 'Home'], ['price', 'Price'], ['words', 'Words'], ['posts', 'Posts and flyer'], ['open', 'Open house'], ['offers', 'Offers'], ['seller', 'Seller']];
 let homes = [], h = null, tab = 'home', walk = null, kept = true; const urls = new Map();
 
 // ---- Keeping and showing
@@ -51,7 +52,7 @@ function next() { const s = L.nextSteps(h, brand()); return el('div', { class: '
 const renext = () => { const n = $('.next-steps'); if (n) n.replaceWith(next()); const t = $('.tiles [aria-pressed=true] b'); if (t) t.textContent = h.address || 'New home'; };
 
 // ---- Home: photos joined into a walk-through, and the facts
-const PANEL = {};
+const PANEL = { price: () => PRICE(h, { el, btn, field, tick, modal, toast, save, render, money, base, agent: brand(), choose }) };
 const rooms = async (data) => { const by = new Map(h.photos.map((p) => [p.id, p])); return Promise.all(L.route(h.photos).map(async (id) => { const p = by.get(id); let s = await src(p); if (data) s = await store.dataUrl(await (p.src ? fetch(s).then((r) => r.blob()) : store.get('pics', p.id))); return { id, name: p.name, src: s, w: p.w, h: p.h, doors: p.doors.map(({ x, y, to, say }) => ({ x, y, to, say })) }; })); };
 let joining = null;
 PANEL.home = () => {
@@ -156,11 +157,11 @@ function editOffer(o) {
 
 // ---- The seller
 PANEL.seller = () => {
-  const box = el('div', { class: 'printme report' }), today = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric' }), p = L.num(h.price), low = Math.round((p * 0.97) / 1000) * 1000;
+  const box = el('div', { class: 'printme report' }), today = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric' }), p = L.num(h.price), low = Math.round((p * 0.97) / 1000) * 1000, est = L.price(h, new Date().toISOString().slice(0, 7));
   const show = () => { const u = L.update(h); box.replaceChildren(...flat([el('h3', {}, h.address || 'Your home'), el('p', {}, `Update for ${today}${brand().name ? ` from ${brand().name}` : ''}`), u.figures.length ? el('dl', {}, u.figures.map(([n, t]) => el('div', {}, el('dd', {}, n.toLocaleString('en-US')), el('dt', {}, t)))) : el('p', {}, 'Fill in the numbers, or run an open house, and the update writes itself.'), u.says.map((s) => el('p', { class: 'line' }, s)), u.liked.length ? el('div', { class: 'likes' }, u.liked.slice(0, 5).map(([r, n]) => el('p', {}, el('span', {}, r), el('i', { style: `--n:${n / u.liked[0][1]}` }), el('b', {}, String(n))))) : '', u.comments.length ? el('div', {}, el('h4', {}, 'In their words'), u.comments.map((c) => el('blockquote', {}, `“${c}”`))) : ''])); }; show();
   const plain = () => { const u = L.update(h); return [`${h.address || 'Your home'}, update for ${today}`, u.figures.map(([n, t]) => `${n.toLocaleString('en-US')} ${t}`).join('\n'), u.says.join('\n'), u.comments.map((c) => `“${c}”`).join('\n'), brand().name].filter(Boolean).join('\n\n'); };
   return [el('div', { class: 'split' }, el('div', { class: 'lede' }, el('h2', {}, 'Tell your seller what’s happening'), el('p', {}, 'Visitors’ names and contact details are left out. Read their comments before you send it.')), el('form', { class: 'form row', onsubmit: (e) => e.preventDefault() }, [['views', 'Views online'], ['saves', 'Saves online'], ['showings', 'Private showings']].map(([k, t]) => field(h, k, t, { props: { ...money, placeholder: '0' }, after: show })))), box, el('div', { class: 'acts' }, btn('Copy as a message', () => copy(plain())), btn('Print or save as PDF', () => print(), true)),
-    el('div', { class: 'pitchlink' }, el('div', {}, el('h3', {}, 'Before you have the listing'), el('p', {}, 'Bring this seller a presentation with a price range, dates and what they’d walk away with.')), el('a', { class: 'btn', href: `${base}present.html#${new URLSearchParams({ ...(h.address && { address: h.address }), ...(p && { low, high: Math.round((p * 1.03) / 1000) * 1000 }), ...(h.fee && { fee: h.fee }), ...(h.costs && { costs: h.costs }), ...(h.owed && { owed: h.owed }) })}` }, 'Open the presentation'))];
+    el('div', { class: 'pitchlink' }, el('div', {}, el('h3', {}, 'Before you have the listing'), el('p', {}, 'Bring this seller a presentation with a price range, dates and what they’d walk away with.')), el('a', { class: 'btn', href: `${base}present.html#${new URLSearchParams({ ...(h.address && { address: h.address }), ...(est.mid ? { low: est.low, high: est.high } : p && { low, high: Math.round((p * 1.03) / 1000) * 1000 }), ...(h.fee && { fee: h.fee }), ...(h.costs && { costs: h.costs }), ...(h.owed && { owed: h.owed }) })}` }, 'Open the presentation'))];
 };
 
 // ---- The realtor's own details, and a copy of everything
@@ -178,6 +179,6 @@ async function restore(file) {
 
 (async () => {
   kept = await store.open(); const me = await store.get('set', 'me').catch(() => null); if (me && !Object.keys(brand()).length) setBrand(me);
-  homes = (await store.all('homes').catch(() => [])).filter((x) => x?.id && Array.isArray(x.photos)).sort((a, b) => (a.made ?? 0) - (b.made ?? 0)); if (!homes.length && !(await store.get('set', 'seen').catch(() => 1))) { homes = [sample()]; await write(homes[0]); } store.put('set', 'seen', 1).catch(() => {});
+  homes = (await store.all('homes').catch(() => [])).filter((x) => x?.id && Array.isArray(x.photos)).map((x) => ({ ...L.newHome(), ...x })).sort((a, b) => (a.made ?? 0) - (b.made ?? 0)); if (!homes.length && !(await store.get('set', 'seen').catch(() => 1))) { homes = [sample()]; await write(homes[0]); } store.put('set', 'seen', 1).catch(() => {});
   let was = [], k = null; try { was = JSON.parse(sessionStorage.getItem('desk-at') ?? '[]'); k = JSON.parse(sessionStorage.getItem('desk-kiosk') ?? 'null'); } catch {} choose(homes.find((x) => x.id === was[0]) ?? homes[0] ?? null, TABS.some(([t]) => t === was[1]) ? was[1] : 'home'); if (k) kiosk(k);
 })();

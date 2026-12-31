@@ -20,6 +20,7 @@ A realtor adds a home once, and every tool works from it. `src/desk/` holds the 
 | `flat-walk.js` | The walk-through made from ordinary photos. It must stay free of imports, because `share.js` puts it as text inside the file a realtor sends out |
 | `share.js` | Writes one home as a single HTML file that needs no server |
 | `cards.js` | Draws the square post, the story and the flyer |
+| `price.js` | The price report. Finds similar sales in the main site's county records (`../data/records.json`, there only when both sites are published together) or uses sales the realtor types in |
 | `store.js` | Keeps homes, visitors and photos in the browser (IndexedDB) and makes photos smaller |
 | `desk.js`, `desk.css` | The page itself |
 | `sample.js` | The example home a first visit starts with |
