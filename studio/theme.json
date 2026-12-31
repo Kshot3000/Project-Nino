@@ -1,0 +1,13 @@
+{
+  "_": "Look and wording of this design. The realtor's own details come from ../site/settings.json, the guides from ../site/content.mjs.",
+  "explore": "../explore/",
+  "pitch": "../listing-pitch.html",
+  "voice": "../assets/voice.js",
+  "home": "downtown-palatine",
+  "feature": { "place": "downtown-palatine", "home": 4 },
+  "weather": { "lat": 42.11, "lon": -88.04, "place": "Palatine" },
+  "headline": "Walk Palatine before you visit",
+  "intro": "Every street, every house and every recorded sale, in a model you can explore.",
+  "tries": ["4 bedrooms near the train", "Homes in Reseda under $600K", "What did my street sell for?"],
+  "colors": { "red": "#de3418", "blue": "#1457b8", "sun": "#ffc21f", "ink": "#10233f" }
+}

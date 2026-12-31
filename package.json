@@ -9,9 +9,14 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "site": "npm run build && node site/build.mjs",
-    "test": "vitest run tests && node shared/ask.test.mjs"
+    "test": "vitest run tests && node shared/ask.test.mjs",
+    "studio": "vite build -c show/vite.config.mjs && node show/build.mjs",
+    "studio:town": "vite build -c studio/vite.config.mjs && node studio/build.mjs"
   },
   "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.2",
+    "@fontsource-variable/hanken-grotesk": "^6.0.1",
+    "@fontsource-variable/jost": "^6.0.0",
     "@types/three": "^0.187.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
@@ -21,6 +26,7 @@
     "astronomy-engine": "^2.1.19",
     "n8ao": "^2.1.2",
     "postprocessing": "^6.39.6",
+    "qrcode-generator": "^2.0.4",
     "three": "^0.187.0"
   }
 }
