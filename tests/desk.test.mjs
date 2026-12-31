@@ -6,6 +6,7 @@ import buyerText from '../show/src/desk/buyer.js?raw';
 import walkText from '../show/src/desk/flat-walk.js?raw';
 import { homePage } from '../show/src/desk/share.js';
 import * as T from '../show/src/desk/times.js';
+import { cleanFix, curves, grow, moveSpot, NONE, plainFix, suggest, tone } from '../show/src/desk/light.js';
 
 const photo = (id, doors = [], name = '') => ({ id, name, note: '', w: 3, h: 2, doors: doors.map((to) => ({ x: 0.5, y: 0.5, to, say: '' })) });
 
@@ -94,4 +95,15 @@ describe('showings', () => {
   it('tells the seller what was said and never who said it', () => { const s = T.shown([v({ feel: 'love', word: 'Great light' }), v({ feel: 'away', word: 'no' }), v({ home: 'h2', feel: 'no', word: 'other' }), v()], 'h1'), u = update(newHome({ showings: '6' }), s); expect(u.figures).toEqual([[7, 'private showings']]); expect(u.comments).toEqual(['Great light']); expect(JSON.stringify(u)).not.toMatch(/Sam|7788/); });
   it('puts someone on the follow-up list once, and never someone who asked to stop', () => { const p = []; T.remember(v({ feel: 'maybe' }), p, 'n1'); T.remember(v({ feel: 'love', contact: '555 010 7788' }), p, 'n2'); expect(p).toHaveLength(1); expect(p[0]).toMatchObject({ feel: 'love', due: today(1), home: 'h1' }); p[0].ok = false; expect(T.remember(v({ feel: 'love' }), p, 'n3')).toBe(null); expect(p[0].ok).toBe(false); expect(T.remember(v({ contact: '' }), p, 'n4')).toBe(null); });
   it('keeps only sound showings from a saved copy', () => { expect(T.cleanVisits([null, { day: 'x' }, { ...v(), day: '2027-13-45' }, { ...v(), mins: 'x', feel: 'zzz', extra: 1 }])).toEqual([v()]); expect(T.cleanVisits('no')).toEqual([]); });
+});
+
+describe('photo touch-ups', () => {
+  const shot = (f, n = 4000) => { const px = new Uint8ClampedArray(n * 4); for (let i = 0; i < n; i++) px.set([...f(i / n), 255], i * 4); return px; }, median = (px) => { const a = []; for (let i = 0; i < px.length; i += 4) a.push(px[i + 1]); return a.sort((x, y) => x - y)[a.length >> 1]; }, cast = (px) => { let r = 0, b = 0; for (let i = 0; i < px.length; i += 4) { r += px[i]; b += px[i + 2]; } return r / b; };
+  it('changes nothing when nothing is asked', () => { for (const c of curves(NONE)) expect([...c]).toEqual(Array.from({ length: 256 }, (_, i) => i)); expect(plainFix(NONE)).toBe(true); expect(plainFix({ ...NONE, tilt: 0.5 })).toBe(false); });
+  it('keeps black black, white white and every step in order', () => { for (const f of [{ light: 100, depth: 100 }, { light: -100, depth: -100 }, { light: 60, depth: 40 }]) for (const c of curves(f)) { expect(c[0]).toBe(0); expect(c[255]).toBe(255); for (let i = 1; i < 256; i++) expect(c[i]).toBeGreaterThanOrEqual(c[i - 1]); } });
+  it('brightens a dark room and leaves a good photo nearly alone', () => { const dark = shot((t) => { const v = 10 + t * 110; return [v, v, v]; }), was = median(dark), fix = suggest(dark); expect(fix.light).toBeGreaterThan(20); expect(median(tone(dark, fix))).toBeGreaterThan(was + 25); const good = suggest(shot((t) => { const v = 4 + t * 248; return [v, v, v]; })); expect(Math.abs(good.light) + Math.abs(good.warm) + good.depth).toBeLessThan(8); });
+  it('takes the yellow out of lamp light, but not all of it', () => { const yellow = shot((t) => { const v = 60 + t * 150; return [v * 1.08, v, v * 0.86]; }), was = cast(yellow), fix = suggest(yellow); expect(fix.warm).toBeLessThan(0); const now = cast(tone(yellow, { ...NONE, warm: fix.warm })); expect(now).toBeLessThan(was - 0.05); expect(now).toBeGreaterThan(1); });
+  it('does not take strong colors for bad light', () => { expect(suggest(shot(() => [40, 160, 50])).warm).toBe(0); expect(suggest(new Uint8ClampedArray(0))).toEqual(NONE); });
+  it('keeps doorways on their doors when a photo is leveled, there and back', () => { const p = { x: 0.7, y: 0.4 }, q = moveSpot(p, 0, 4, 1600, 1066); expect(q).not.toEqual(p); const r = moveSpot(q, 4, 0, 1600, 1066); expect(r.x).toBeCloseTo(p.x, 3); expect(r.y).toBeCloseTo(p.y, 3); expect(moveSpot({ x: 0.5, y: 0.5 }, 0, 9, 3, 2)).toEqual({ x: 0.5, y: 0.5 }); expect(grow(0, 3, 2)).toBe(1); });
+  it('reads only sound settings', () => { expect(cleanFix({ light: 999, warm: 'x', tilt: -50 })).toEqual({ light: 100, warm: 0, depth: 0, tilt: -10 }); });
 });
