@@ -1,5 +1,5 @@
 // "Put your name on it": the visitor's own name and color on every page. Kept in this browser tab or in the link they share, and sent nowhere.
-const KEY = 'show-name', LIMIT = { name: 40, firm: 50, phone: 24 };
+const KEY = 'show-name', LIMIT = { name: 40, firm: 50, phone: 24, email: 80 };
 const clean = (o) => { const r = {}; for (const k in LIMIT) if (typeof o?.[k] === 'string' && o[k].trim()) r[k] = o[k].replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, LIMIT[k]); if (/^#[0-9a-f]{6}$/i.test(o?.color ?? '')) r.color = o.color.toLowerCase(); return r; };
 const enc = (o) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const dec = (s) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));

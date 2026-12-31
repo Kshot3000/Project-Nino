@@ -6,7 +6,7 @@ const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const lower = (s) => (/^[A-Z][a-z ]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 const pct = (v, d) => (v === '' || v == null ? d : num(v));
 
-export const newHome = (o = {}) => ({ address: '', town: '', price: '', beds: '', baths: '', sqft: '', year: '', kind: 'House', status: 'For sale', features: '', open: '', link: '', owed: '', fee: '', costs: '', views: '', saves: '', showings: '', growth: '', words: {}, photos: [], visitors: [], offers: [], comps: [], ...o });
+export const newHome = (o = {}) => ({ address: '', town: '', price: '', beds: '', baths: '', sqft: '', year: '', kind: 'House', status: 'For sale', features: '', open: '', link: '', owed: '', fee: '', costs: '', views: '', saves: '', showings: '', growth: '', tax: '', hoa: '', words: {}, photos: [], visitors: [], offers: [], comps: [], ...o });
 
 /** "4 beds, 3 baths, 2,900 sq ft", leaving out what isn't known. */
 export const facts = (h) => [num(h.beds) && count(num(h.beds), 'bed'), num(h.baths) && count(num(h.baths), 'bath'), num(h.sqft) && `${num(h.sqft).toLocaleString('en-US')} sq ft`].filter(Boolean).join(', ');

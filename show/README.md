@@ -19,6 +19,7 @@ A realtor adds a home once, and every tool works from it. `src/desk/` holds the 
 | `logic.js` | Listing words, the fair housing check, offers, follow-ups, seller update. No page code, tested by `tests/desk.test.mjs` |
 | `flat-walk.js` | The walk-through made from ordinary photos. It must stay free of imports, because `share.js` puts it as text inside the file a realtor sends out |
 | `share.js` | Writes one home as a single HTML file that needs no server |
+| `buyer.js` | The monthly cost and the visit request on that page. Free of imports, like `flat-walk.js`. It never shows a rate or down payment of our own: advertising loan terms brings legal duties (Regulation Z, 1026.24), so the buyer types theirs |
 | `cards.js` | Draws the square post, the story and the flyer |
 | `price.js` | The price report. Finds similar sales in the main site's county records (`../data/records.json`, there only when both sites are published together) or uses sales the realtor types in |
 | `people.js` | The follow-up list across every home. Open house visitors live on their home; people added by hand are kept apart, so they never count as open house visitors |
