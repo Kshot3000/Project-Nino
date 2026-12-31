@@ -24,6 +24,7 @@ A realtor adds a home once, and every tool works from it. `src/desk/` holds the 
 | `price.js` | The price report. Finds similar sales in the main site's county records (`../data/records.json`, there only when both sites are published together) or uses sales the realtor types in |
 | `people.js` | The follow-up list across every home. Open house visitors live on their home; people added by hand are kept apart, so they never count as open house visitors |
 | `visits.js`, `times.js` | Showings across every home. `times.js` works out days, clashes, messages and calendar files (RFC 5545), and has no page code. What people said after a showing goes into the seller’s update, without names |
+| `touch.js`, `light.js` | Photo touch-ups with before and after. They change light, color and angle only, never what is in the photo. The first photo is kept next to the new one under the same id plus `-was` |
 | `store.js` | Keeps homes, visitors and photos in the browser (IndexedDB) and makes photos smaller |
 | `desk.js`, `desk.css` | The page itself |
 | `sample.js` | The example home a first visit starts with |
