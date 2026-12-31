@@ -97,6 +97,24 @@ export function followUp(v, h, agent = {}) {
   if (v.agent) return `${hi} Thank you for coming.${liked}${link} If anything comes up, your agent can reach me any time.`;
   return `${hi} Thank you for coming.${liked}${link} ${v.feel === 'love' ? 'Would you like to see it again this week, just you?' : v.feel === 'no' ? 'What would the right home have that this one didn’t?' : 'Is there anything you’d like to know before you decide?'}`;
 }
+/** Today's date where the realtor is, and the date some days later, as 2027-01-31. */
+export const today = (add = 0, from = new Date()) => { const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + add); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+/** 'now', 'later' or '': whether this person should hear from the realtor. Someone who said no, or can't be reached, never comes up. */
+export const waiting = (v, day = today()) => (!v.ok || !reach(v) ? '' : v.due ? (v.due <= day ? 'now' : 'later') : v.told ? '' : 'now');
+/** Everyone waiting, across homes and people without one: [{ v, h, when }], the keenest and the longest waiting first. */
+export function queue(homes, people = [], day = today()) {
+  const all = [...homes.flatMap((h) => h.visitors.map((v) => ({ v, h }))), ...people.map((v) => ({ v, h: homes.find((h) => h.id && h.id === v.home) ?? null }))].map((x) => ({ ...x, when: waiting(x.v, day) })).filter((x) => x.when), keen = (v) => ({ love: 0, maybe: 1, no: 3 })[v.feel] ?? 2;
+  return all.sort((a, b) => (a.when === b.when ? 0 : a.when === 'now' ? -1 : 1) || (a.when === 'later' ? a.v.due.localeCompare(b.v.due) : +!!a.v.agent - +!!b.v.agent || keen(a.v) - keen(b.v) || (a.v.due || a.v.at || '').localeCompare(b.v.due || b.v.at || '')));
+}
+/** The next message to someone: a thank-you first, then news about the home if there is any. */
+export function nextMessage(v, h, agent = {}) {
+  if (h && !v.told && !v.home) return followUp(v, h, agent); const hi = `Hi ${String(v.name).trim().split(/\s+/)[0] || 'there'}, it’s ${agent.name || 'your agent'}.`, at = h?.address || 'the home';
+  if (!h) return `${hi} ${v.told ? 'I wanted to check in. Has anything changed in what you’re looking for?' : 'It was good to hear from you. When is a good time to talk about what you’re looking for?'}`;
+  if (!v.told) return `${hi} It was good to hear from you about ${at}.${h.link ? ` You can walk through it here: ${h.link}` : ''} When would you like to see it?`;
+  if (h.status === 'New price' && num(h.price)) return `${hi} The price of ${at} is now ${usd(num(h.price))}. Would you like to see it again?`;
+  if (h.status === 'Under contract' || h.status === 'Sold') return `${hi} ${at.replace(/^./, (c) => c.toUpperCase())} is ${h.status.toLowerCase()} now. Shall I let you know when something like it comes up?`;
+  return `${hi} I wanted to check in about ${at}. Are you still thinking about it, or has your search changed?`;
+}
 export const reach = (v) => { const c = String(v.contact ?? '').trim(); return /^\S+@\S+\.\S+$/.test(c) ? 'email' : c.replace(/\D/g, '').length >= 7 ? 'phone' : ''; };
 
 /** The seller's update: figures and what people said, never names or contact details. */
@@ -112,8 +130,8 @@ export function update(h) {
 
 /** What to do next for this home, most useful first: [{ tab, say }]. */
 export function nextSteps(h, agent = {}) {
-  const s = [], wait = h.visitors.filter((v) => v.ok && !v.told && reach(v)).length, P = h.photos, joined = new Set(P.flatMap((p) => (p.doors.length ? [p.id, ...p.doors.map((d) => d.to)] : []))), alone = P.length > 1 ? P.filter((p) => !joined.has(p.id)).length : 0;
-  if (wait) s.push({ tab: 'open', say: `${count(wait, 'visitor')} said you can follow up` });
+  const s = [], wait = h.visitors.filter((v) => waiting(v) === 'now').length, P = h.photos, joined = new Set(P.flatMap((p) => (p.doors.length ? [p.id, ...p.doors.map((d) => d.to)] : []))), alone = P.length > 1 ? P.filter((p) => !joined.has(p.id)).length : 0;
+  if (wait) s.push({ tab: 'open', say: `Follow up with ${count(wait, 'visitor')}` });
   if (!h.address || !num(h.price)) s.push({ tab: 'home', say: 'Add the address and price' });
   if (!P.length) s.push({ tab: 'home', say: 'Add photos from your phone' }); else if (alone) s.push({ tab: 'home', say: `Join ${count(alone, 'photo')} to the walk-through` });
   if (!agent.name || !agent.firm) s.push({ tab: 'you', say: 'Add your name and brokerage' });
@@ -127,6 +145,8 @@ export const csv = (h) => [['Name', 'Phone or email', 'Has an agent', 'May follo
 /** Photos in the order a visitor would walk them, starting with the first; unjoined ones come last. */
 export function route(photos) { const by = new Map(photos.map((p) => [p.id, p])), seen = new Set(), out = []; const go = (p) => { if (!p || seen.has(p.id)) return; seen.add(p.id); out.push(p.id); p.doors.forEach((d) => go(by.get(d.to))); }; photos.forEach(go); return out; }
 
+const cleanPerson = (v) => { const text = (x, n) => (typeof x === 'string' ? x.slice(0, n) : ''); return { id: text(v.id, 40).replace(/[^\w-]/g, ''), at: text(v.at, 40), name: text(v.name, 80), contact: text(v.contact, 120), agent: !!v.agent, ok: !!v.ok, told: !!v.told, due: /^\d{4}-\d\d-\d\d$/.test(v.due ?? '') ? v.due : '', feel: FEEL[v.feel] ? v.feel : '', liked: (Array.isArray(v.liked) ? v.liked : []).slice(0, 20).map((x) => text(x, 60)).filter(Boolean), note: text(v.note, 2000), ...(v.home && { home: text(v.home, 40) }) }; };
+export const cleanPeople = (a) => (Array.isArray(a) ? a.slice(0, 5000).filter((v) => v && typeof v === 'object').map(cleanPerson) : []);
 /** A saved copy from another device, or from someone else's file: keep only what we know, with the right types. */
 export function cleanHome(o) {
   if (!o || typeof o !== 'object') return null; const h = newHome(), text = (v, n = 2000) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, n) : ''), arr = (v, n) => (Array.isArray(v) ? v.slice(0, n).filter((x) => x && typeof x === 'object') : []), id = (v) => text(v, 40).replace(/[^\w-]/g, '');
@@ -134,7 +154,7 @@ export function cleanHome(o) {
   h.photos = arr(o.photos, 60).map((p) => ({ id: id(p.id), name: text(p.name, 60), note: text(p.note, 300), w: num(p.w) || 3, h: num(p.h) || 2, doors: arr(p.doors, 12).map((d) => ({ x: Math.min(1, num(d.x)), y: Math.min(1, num(d.y)), to: id(d.to), say: text(d.say, 60) })) })).filter((p, i, all) => p.id && all.findIndex((q) => q.id === p.id) === i);
   if (o.sample === true) h.sample = true;
   const ids = new Set(h.photos.map((p) => p.id)); h.photos.forEach((p) => (p.doors = p.doors.filter((d) => ids.has(d.to) && d.to !== p.id)));
-  h.visitors = arr(o.visitors, 2000).map((v) => ({ id: id(v.id), at: text(v.at, 40), name: text(v.name, 80), contact: text(v.contact, 120), agent: !!v.agent, ok: !!v.ok, told: !!v.told, feel: FEEL[v.feel] ? v.feel : '', liked: (Array.isArray(v.liked) ? v.liked : []).slice(0, 20).map((x) => text(x, 60)).filter(Boolean), note: text(v.note) }));
+  h.visitors = cleanPeople(o.visitors);
   h.comps = arr(o.comps, 40).map((c) => ({ id: id(c.id), address: text(c.address, 80), price: text(c.price, 20), sold: monthNo(c.sold) ? c.sold : '', sqft: text(c.sqft, 10), beds: text(c.beds, 5), baths: text(c.baths, 5), far: num(c.far), county: !!c.county, on: !!c.on }));
   h.offers = arr(o.offers, 100).map((x) => ({ id: id(x.id), from: text(x.from, 80), price: text(x.price, 20), credit: text(x.credit, 20), deposit: text(x.deposit, 20), close: text(x.close, 10), pay: x.pay === 'Cash' ? 'Cash' : 'Loan', approved: !!x.approved, inspect: !!x.inspect, appraise: !!x.appraise, sell: !!x.sell }));
   return h;

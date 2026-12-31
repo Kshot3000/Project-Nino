@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import '../site/assets/value.js';
-import { cleanHome, compare, csv, drafts, facts, findHome, followUp, fromCounty, net, newHome, nextSteps, price, priceSay, reach, route, update, wordCheck } from '../show/src/desk/logic.js';
+import { cleanHome, cleanPeople, compare, csv, drafts, facts, findHome, followUp, fromCounty, net, newHome, nextMessage, nextSteps, price, priceSay, queue, reach, route, today, update, waiting, wordCheck } from '../show/src/desk/logic.js';
 
 const photo = (id, doors = [], name = '') => ({ id, name, note: '', w: 3, h: 2, doors: doors.map((to) => ({ x: 0.5, y: 0.5, to, say: '' })) });
 
@@ -50,4 +50,15 @@ describe('price', () => {
   it('says where the asking price sits', () => { const r = { low: 400000, mid: 420000, high: 440000 }; expect(priceSay(r, 450000)).toContain('$10,000 above'); expect(priceSay(r, 390000)).toContain('$10,000 below'); expect(priceSay(r, 440000)).toContain('inside'); });
   it('finds an address however it is written', () => { const d = { homes }; for (const q of ['9 n elm', '9 Elm St', '9 North Elm Street', '9 elm street']) expect(findHome(d, q).map((r) => r[0]), q).toEqual(['9 North Elm Street']); expect(findHome(d, 'elm')).toEqual([]); expect(findHome(d, '9 oak')).toEqual([]); });
   it('keeps sales in a saved copy', () => { const c = cleanHome(JSON.parse(JSON.stringify(h))); expect(c.comps).toEqual(h.comps); });
+});
+
+describe('follow-ups', () => {
+  const v = (o) => ({ id: 'x', at: '2026-12-26T13:00', name: 'Sam Ortiz', contact: '555 010 7788', ok: true, told: false, due: '', liked: [], note: '', ...o }), day = '2026-12-31', h = newHome({ address: '14 Oak St' });
+  it('knows who is waiting', () => { expect(waiting(v(), day)).toBe('now'); expect(waiting(v({ told: true }), day)).toBe(''); expect(waiting(v({ told: true, due: '2026-12-31' }), day)).toBe('now'); expect(waiting(v({ told: true, due: '2027-01-01' }), day)).toBe('later'); });
+  it('never brings up someone who said no or left no way to reach them', () => { expect(waiting(v({ ok: false, due: day }), day)).toBe(''); expect(waiting(v({ contact: 'none' }), day)).toBe(''); });
+  it('puts the keenest first and people with an agent after them', () => { const a = { ...h, visitors: [v({ name: 'maybe', feel: 'maybe' }), v({ name: 'agent', feel: 'love', agent: true }), v({ name: 'later', told: true, due: '2027-01-03' })] }, b = { ...h, visitors: [v({ name: 'love', feel: 'love' })] }; expect(queue([a, b], [v({ name: 'call', due: day })], day).map((x) => x.v.name)).toEqual(['love', 'maybe', 'call', 'agent', 'later']); });
+  it('says something new the second time', () => { const t = v({ told: true }); expect(nextMessage(v(), h)).toContain('Thank you for coming'); expect(nextMessage(t, { ...h, status: 'New price', price: '400000' })).toContain('now $400,000'); expect(nextMessage(t, { ...h, status: 'Sold' })).toContain('14 Oak St is sold now'); expect(nextMessage(t, h)).toContain('check in about 14 Oak St'); expect(nextMessage(v(), null, { name: 'Dana' })).toContain('it’s Dana'); });
+  it('keeps someone who called apart from the open house', () => { const c = v({ home: 'h1' }), home = { ...h, id: 'h1' }; expect(queue([home], [c], day)[0].h).toBe(home); expect(nextMessage(c, home)).toContain('good to hear from you about 14 Oak St'); expect(update(home).figures).toEqual([]); expect(queue([], [c], day)[0].h).toBe(null); });
+  it('counts days on the realtor’s calendar', () => { expect(today(1, new Date(2026, 11, 31, 23, 30))).toBe('2027-01-01'); expect(today(30, new Date(2027, 0, 31))).toBe('2027-03-02'); });
+  it('cleans people from a saved copy', () => { const [p] = cleanPeople([{ id: '<i>', name: 5, due: 'soon', ok: 1 }, 7]); expect(p).toMatchObject({ id: 'i', name: '', due: '', ok: true, liked: [] }); expect(cleanPeople('x')).toEqual([]); });
 });
