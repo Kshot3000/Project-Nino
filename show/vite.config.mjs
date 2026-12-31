@@ -1,0 +1,2 @@
+import { defineConfig } from 'vite';
+export default defineConfig({ root: 'show', base: './', publicDir: 'public', build: { outDir: '../dist-studio', emptyOutDir: true, target: 'es2022', assetsInlineLimit: 0, modulePreload: false, rolldownOptions: { input: 'show/src/main.js', output: { entryFileNames: 'assets/[name]-[hash].js', chunkFileNames: 'assets/[name]-[hash].js', assetFileNames: 'assets/[name]-[hash][extname]' } } } });

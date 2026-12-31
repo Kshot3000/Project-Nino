@@ -1,0 +1,4 @@
+The pictures in these folders (p, hi) are changed versions of photos by Hopen111 on Panoramax, shared under CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+The changed pictures are under the same license. Each scene.json and cities.json link the originals.
+Pictures from above (air, world.webp): U.S. Geological Survey, USDA and NASA, public domain.
