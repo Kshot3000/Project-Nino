@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import '../site/assets/value.js';
-import { cleanHome, cleanPeople, compare, csv, drafts, facts, findHome, followUp, fromCounty, net, newHome, nextMessage, nextSteps, price, priceSay, queue, reach, route, today, update, waiting, wordCheck } from '../show/src/desk/logic.js';
+import { cleanHome, cleanPeople, compare, csv, drafts, facts, findHome, followUp, fromCounty, net, newHome, nextMessage, nextSteps, price, priceFor, priceSay, sheet, costsPct, queue, reach, route, today, update, waiting, wordCheck } from '../show/src/desk/logic.js';
 import { monthly, visitDays, visitNote } from '../show/src/desk/buyer.js';
 import buyerText from '../show/src/desk/buyer.js?raw';
 import walkText from '../show/src/desk/flat-walk.js?raw';
@@ -119,4 +119,13 @@ describe('the plan from listing to closing', () => {
   it('tells the seller only what concerns them and is still ahead', () => { const t = S.sellerDates(home({ live: '2026-12-01', signed: day, close: '2027-02-15' }), { name: 'Dana Lee' }, day); expect(t).toContain('Mon, Feb 15: Closing day'); expect(t).not.toMatch(/review\.|Ask the seller|photos|payoff/); expect(S.sellerDates(home({}), {}, day)).toBe(''); });
   it('makes a calendar file with whole days', () => { const f = S.datesFile(home({ close: '2027-02-28', done: ['walk'] }), new Date(2027, 0, 4)), open = f.replace(/\r\n /g, ''); expect(open).toContain('DTSTART;VALUE=DATE:20270228\r\nDTEND;VALUE=DATE:20270301'); expect(open).toContain('Closing day (14 Oak St\\, Unit 2)'); expect(open).not.toContain('walk-through'); for (const l of f.split('\r\n')) expect(new TextEncoder().encode(l).length).toBeLessThanOrEqual(75); });
   it('reads only sound plans from a saved copy', () => { expect(S.cleanPlan('x')).toEqual(S.newPlan()); expect(S.cleanPlan({ live: '2027-99-01', close: day, done: ['a', 'a', 5, '<b>'], moved: { photos: day, evil: day, walk: 'x' }, own: [{ id: 'o', say: 'Hi', due: day, z: 1 }, { id: 'p', say: '', due: day }, null] })).toEqual({ ...S.newPlan(), close: day, done: ['a', 'b'], moved: { photos: day }, own: [{ id: 'o', say: 'Hi', due: day }] }); });
+});
+
+describe('the net sheet', () => {
+  const h = newHome({ fee: '5', owed: '100000', tax: '12,000', itemized: true, items: { title: '2,000', lawyer: '700', stamps: '1.50', months: '14', other: '' } });
+  it('takes every line off the price', () => { const s = sheet(400000, h); expect(s.lines).toEqual([['Agent fees', 20000], ['Title insurance and closing', 2000], ['Lawyer', 700], ['Transfer tax', 600], ['Property tax credit', 14000], ['Loan payoff', 100000]]); expect(s.net).toBe(262700); });
+  it('agrees with offers, whichever way costs are entered', () => { expect(net({ price: '400,000', credit: '5000' }, h)).toBe(257700); expect(net({ price: '400000' }, newHome({ fee: '5', costs: '2' }))).toBe(sheet(400000, newHome({ fee: '5', costs: '2' })).net); expect(sheet(400000, { ...h, itemized: false }).lines[1]).toEqual(['Closing costs', 8000]); });
+  it('works backward to a price', () => { for (const x of [h, newHome(), newHome({ owed: '90000' })]) { const p = priceFor(250000, x); expect(p % 500).toBe(0); expect(sheet(p, x).net).toBeGreaterThanOrEqual(250000); expect(sheet(p - 500, x).net).toBeLessThan(250000); } expect(priceFor(0, h)).toBe(0); expect(priceFor(1000, newHome({ fee: '60', costs: '50' }))).toBe(0); });
+  it('hands the presentation one percentage', () => { expect(costsPct(h, 400000)).toBe('4.33'); expect(costsPct(newHome({ costs: '2' }), 400000)).toBe('2'); });
+  it('survives a saved copy', () => { const c = cleanHome(JSON.parse(JSON.stringify({ ...h, items: { ...h.items, evil: 'x', other: { a: 1 } }, tries: { a: '390000', z: 1 } }))); expect(c.itemized).toBe(true); expect(c.items).toEqual({ title: '2,000', lawyer: '700', stamps: '1.50', months: '14' }); expect(c.tries).toEqual({ a: '390000' }); expect(newHome().items).not.toBe(newHome().items); });
 });
