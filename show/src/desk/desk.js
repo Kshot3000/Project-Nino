@@ -9,6 +9,7 @@ import { draw, goodLink, KINDS } from './cards.js';
 import { homePage } from './share.js';
 import { sample, sampleVisits } from './sample.js';
 import { touchAll, touchUp } from './touch.js';
+import { makeReel } from './reel.js';
 import { staged, stageRoom } from './stage.js';
 import { PRICE } from './price.js';
 import { PEOPLE } from './people.js';
@@ -125,6 +126,12 @@ PANEL.words = () => [next(), el('div', { class: 'lede' }, el('h2', {}, 'Words th
 })), el('p', { class: 'small' }, 'Each text is checked for common fair housing problems, such as saying who a home is for. The check can miss things and isn’t legal advice.')];
 
 // ---- Posts and flyer
+/** The main photo first, then the rooms in the order buyers walk them. A staged room is shown with its furniture and its label. */
+async function reelNow() {
+  const by = new Map(h.photos.map((p) => [p.id, p])), main = by.get(h.words.main) ?? h.photos[0], P = [main, ...L.route(h.photos).map((id) => by.get(id)).filter((p) => p !== main)];
+  const load = async (p, tall) => { const im = new Image(); im.src = p.stage ? await stagedSrc(p) : await src(p); await im.decode(); const k = Math.min(1, tall / im.naturalHeight); return createImageBitmap(im, { resizeWidth: Math.round(im.naturalWidth * k), resizeHeight: Math.round(im.naturalHeight * k), resizeQuality: 'high' }); };
+  await makeReel(h, P, { ...tools(), agent: brand(), color: act(), load, name: slug(h.address) });
+}
 PANEL.posts = () => {
   const cards = Object.entries(KINDS).map(([k, [w, H, label]]) => { const cv = el('canvas', { width: w, height: H, role: 'img', 'aria-label': `${label} for ${h.address || 'this home'}` }); return { k, cv, label }; }); let run = 0;
   const all = async () => { const me = ++run, first = h.photos.find((p) => p.id === h.words.main) ?? h.photos[0], P = first ? [first, ...h.photos.filter((p) => p !== first)].slice(0, 4) : [], pics = (await Promise.all(P.map((p) => loaded(p).catch(() => null)))).filter(Boolean); for (const c of cards) { if (me !== run) return; await draw(c.cv, c.k, h, pics, brand(), act()); } };
@@ -132,7 +139,7 @@ PANEL.posts = () => {
   return [el('div', { class: 'lede' }, el('h2', {}, 'Posts and a flyer, already made'), el('p', {}, 'They use your photos, your color and the facts of the home.')), brand().firm ? '' : el('p', { class: 'warn' }, 'Many states want your brokerage’s name on every ad. ', el('button', { type: 'button', class: 'linkish', onclick: details }, 'Add it to your details')),
     el('div', { class: 'form row' }, field(h, 'open', 'Open house', { props: { placeholder: 'Saturday, 1 to 3 pm', maxLength: 60 }, after: soon }), field(h, 'link', 'Web address for the code on the flyer', { props: { type: 'url', placeholder: 'https://' }, after: soon }), h.photos.length > 1 ? el('label', {}, 'Main photo', el('select', { onchange: (e) => { h.words.main = e.target.value; save(); all(); } }, h.photos.map((p, i) => el('option', { value: p.id, selected: p.id === h.words.main }, p.name || `Photo ${i + 1}`)))) : ''), warn,
     h.photos.length ? '' : el('p', { class: 'warn' }, 'Add a photo of the home first, and it will fill these.'),
-    el('div', { class: 'cards' }, cards.map(({ k, cv, label }) => el('figure', { class: k }, cv, el('figcaption', {}, el('b', {}, label), btn('Save', () => cv.toBlob((b) => deliver(b, `${slug(h.address)}-${k}.png`), 'image/png'), false, { 'aria-label': `Save the ${label.toLowerCase()}` })))))];
+    el('div', { class: 'cards' }, cards.map(({ k, cv, label }) => el('figure', { class: k }, cv, el('figcaption', {}, el('b', {}, label), btn('Save', () => cv.toBlob((b) => deliver(b, `${slug(h.address)}-${k}.png`), 'image/png'), false, { 'aria-label': `Save the ${label.toLowerCase()}` }))))), h.photos.length > 1 ? el('div', { class: 'lede' }, el('h3', {}, 'A video for Reels and TikTok'), el('p', {}, 'Your photos in motion, room by room, with the address at the start and your name at the end. It’s made on this device, in about half a minute.'), el('div', { class: 'acts' }, btn('Make the video', reelNow))) : ''];
 };
 
 // ---- Open house
