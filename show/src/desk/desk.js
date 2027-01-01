@@ -14,6 +14,7 @@ import { PRICE } from './price.js';
 import { PEOPLE } from './people.js';
 import { PLAN, VISITS } from './visits.js';
 import * as T from './times.js';
+import { NEARBY } from './nearby.js';
 import { NET } from './net.js';
 import { PLANNED } from './plan.js';
 import { accepted, cleanPlan, dueCount, newPlan } from './steps.js';
@@ -22,7 +23,7 @@ import { accepted, cleanPlan, dueCount, newPlan } from './steps.js';
 const flat = (kids) => kids.flat(9).filter((x) => x != null && x !== false && x !== ''), el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (v === false || v == null) continue; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v === true ? '' : v); e.append(...flat(kids)); return e; };
 const btn = (text, onclick, quiet, props = {}) => el('button', { type: 'button', class: quiet ? 'btn quiet' : 'btn', onclick, ...props }, text);
 const $ = (s, r = document) => r.querySelector(s), root = $('.desk'), base = document.body.dataset.base, act = () => getComputedStyle(document.documentElement).getPropertyValue('--act').trim() || '#1f4b3a';
-const TABS = [['home', 'Home'], ['price', 'Price'], ['words', 'Words'], ['posts', 'Posts and flyer'], ['open', 'Open house'], ['net', 'Net sheet'], ['offers', 'Offers'], ['plan', 'Plan'], ['seller', 'Seller']];
+const TABS = [['home', 'Home'], ['price', 'Price'], ['near', 'Nearby'], ['words', 'Words'], ['posts', 'Posts and flyer'], ['open', 'Open house'], ['net', 'Net sheet'], ['offers', 'Offers'], ['plan', 'Plan'], ['seller', 'Seller']];
 let homes = [], people = [], visits = [], h = null, tab = 'home', walk = null, kept = true; const urls = new Map();
 
 // ---- Keeping and showing
@@ -66,7 +67,7 @@ const renext = () => { const n = $('.next-steps'); if (n) n.replaceWith(next());
 const savePeople = () => store.put('set', 'people', people).catch(() => toast('This device is out of space, so the last change wasn’t kept.')), saveVisits = () => store.put('set', 'visits', visits).catch(() => toast('This device is out of space, so the last change wasn’t kept.')), tools = () => ({ el, btn, modal, tick, toast, copy, save: write, savePeople, saveVisits, render, uid: store.uid, agent: brand(), choose, deliver, plan: (o) => PLAN(homes, visits, tools(), o) });
 /** Views that cover every home at once. */
 const ACROSS = { people: () => PEOPLE(homes, people, tools()), visits: () => VISITS(homes, visits, people, tools()) };
-const PANEL = { net: () => NET(h, { ...tools(), field, money, save }), plan: () => PLANNED(h, tools()), price: () => PRICE(h, { el, btn, field, tick, modal, toast, save, render, money, base, agent: brand(), choose }) };
+const PANEL = { near: () => NEARBY(h, tools()), net: () => NET(h, { ...tools(), field, money, save }), plan: () => PLANNED(h, tools()), price: () => PRICE(h, { el, btn, field, tick, modal, toast, save, render, money, base, agent: brand(), choose }) };
 const rooms = async (data) => { const by = new Map(h.photos.map((p) => [p.id, p])); return Promise.all(L.route(h.photos).map(async (id) => { const p = by.get(id); let s = await src(p), bare; if (data) s = await store.dataUrl(await (p.src ? fetch(s).then((r) => r.blob()) : store.get('pics', p.id))); if (p.stage) try { const f = data ? await store.dataUrl(await staged(p, base)) : await stagedSrc(p); bare = s; s = f; } catch { /* without the furniture, the real photo is shown */ } return { id, name: p.name, src: s, ...(bare && { bare }), w: p.w, h: p.h, doors: p.doors.map(({ x, y, to, say }) => ({ x, y, to, say })) }; })); };
 let joining = null, openAt = '';
 const changed = (list) => { for (const p of list) for (const k of [p.id, `${p.id}-staged`]) { URL.revokeObjectURL(urls.get(k)); urls.delete(k); } };

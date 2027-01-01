@@ -1,4 +1,5 @@
 // The thinking behind the realtor workspace: no page, no storage, so tests/desk.test.mjs can check every answer.
+import { cleanAround } from './around.js';
 import { cleanStage } from './stage-math.js';
 export const usd = (n) => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-US');
 export const num = (v) => { const n = parseFloat(String(v ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) ? n : 0; };
@@ -7,7 +8,7 @@ const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const lower = (s) => (/^[A-Z][a-z ]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 const pct = (v, d) => (v === '' || v == null ? d : num(v));
 
-export const newHome = (o = {}) => ({ address: '', town: '', price: '', beds: '', baths: '', sqft: '', year: '', kind: 'House', status: 'For sale', features: '', open: '', link: '', owed: '', fee: '', costs: '', views: '', saves: '', showings: '', growth: '', tax: '', hoa: '', itemized: false, items: {}, tries: {}, words: {}, photos: [], visitors: [], offers: [], comps: [], ...o });
+export const newHome = (o = {}) => ({ address: '', town: '', price: '', beds: '', baths: '', sqft: '', year: '', kind: 'House', status: 'For sale', features: '', open: '', link: '', owed: '', fee: '', costs: '', views: '', saves: '', showings: '', growth: '', tax: '', hoa: '', itemized: false, items: {}, tries: {}, around: { schools: [], trips: [] }, words: {}, photos: [], visitors: [], offers: [], comps: [], ...o });
 
 /** "4 beds, 3 baths, 2,900 sq ft", leaving out what isn't known. */
 export const facts = (h) => [num(h.beds) && count(num(h.beds), 'bed'), num(h.baths) && count(num(h.baths), 'bath'), num(h.sqft) && `${num(h.sqft).toLocaleString('en-US')} sq ft`].filter(Boolean).join(', ');
@@ -162,7 +163,7 @@ export function cleanHome(o) {
   if (!o || typeof o !== 'object') return null; const h = newHome(), text = (v, n = 2000) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, n) : ''), arr = (v, n) => (Array.isArray(v) ? v.slice(0, n).filter((x) => x && typeof x === 'object') : []), id = (v) => text(v, 40).replace(/[^\w-]/g, '');
   for (const k in h) if (typeof h[k] === 'string') h[k] = text(o[k]) || h[k]; for (const k of ['listing', 'text', 'post']) if (o.words?.[k]) h.words[k] = text(o.words[k], 6000);
   h.photos = arr(o.photos, 60).map((p) => ({ id: id(p.id), name: text(p.name, 60), note: text(p.note, 300), ...(cleanStage(p.stage) && { stage: cleanStage(p.stage) }), w: num(p.w) || 3, h: num(p.h) || 2, doors: arr(p.doors, 12).map((d) => ({ x: Math.min(1, num(d.x)), y: Math.min(1, num(d.y)), to: id(d.to), say: text(d.say, 60) })) })).filter((p, i, all) => p.id && all.findIndex((q) => q.id === p.id) === i);
-  if (o.sample === true) h.sample = true; h.itemized = o.itemized === true; for (const [k] of PARTS) { const t = text(o.items?.[k], 20); if (t) h.items[k] = t; } for (const k of ['a', 'b', 'c', 'goal']) { const t = text(o.tries?.[k], 20); if (t) h.tries[k] = t; }
+  if (o.sample === true) h.sample = true; h.around = cleanAround(o.around); h.itemized = o.itemized === true; for (const [k] of PARTS) { const t = text(o.items?.[k], 20); if (t) h.items[k] = t; } for (const k of ['a', 'b', 'c', 'goal']) { const t = text(o.tries?.[k], 20); if (t) h.tries[k] = t; }
   const ids = new Set(h.photos.map((p) => p.id)); h.photos.forEach((p) => (p.doors = p.doors.filter((d) => ids.has(d.to) && d.to !== p.id)));
   h.visitors = cleanPeople(o.visitors);
   h.comps = arr(o.comps, 40).map((c) => ({ id: id(c.id), address: text(c.address, 80), price: text(c.price, 20), sold: monthNo(c.sold) ? c.sold : '', sqft: text(c.sqft, 10), beds: text(c.beds, 5), baths: text(c.baths, 5), far: num(c.far), county: !!c.county, on: !!c.on }));
