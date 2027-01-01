@@ -39,6 +39,22 @@ export const googleDay = (v, homes) => { const at = where(v, homes); return `htt
 /** Driving directions through every stop of a day, in order. Google takes nine stops before the last one. */
 export function directions(list, homes) { const stops = list.map((v) => where(v, homes)).filter((s, i, a) => s && s !== a[i - 1]).slice(0, 10); return stops.length ? `https://www.google.com/maps/dir/?${new URLSearchParams({ api: '1', destination: stops.at(-1), ...(stops.length > 1 && { waypoints: stops.slice(0, -1).join('|') }) })}` : ''; }
 
+const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' '), WEEK = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'], PART = { morning: '10:00', afternoon: '13:00', evening: '17:00' };
+const plain = (s) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[.,]/g, ' ').replace(/\s+/g, ' ');
+/** A month and day without a year: the next one to come. One that has just gone by stays empty, so nobody books next year by mistake. */
+function dated(m, d, now) { for (const y of [now.getFullYear(), now.getFullYear() + 1]) { const at = new Date(y, m, d), gap = (at - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5; if (at.getMonth() !== m) return ''; if (gap > -0.5) return gap < 300 ? today(Math.round(gap), now) : ''; } return ''; }
+/** Reads what a buyer wrote, from the button on a home's page or in their own words, into a showing to check. What isn't there stays empty. */
+export function readAsk(message, homes, now = new Date()) {
+  const raw = text(message, 4000).trim(), low = plain(raw), ours = raw.match(/^Hi[^.]*?(?:, this is (.+?))?\. I[’']d like to see .+? (?:Does that work|When could I come by)\?\s*([\s\S]*)$/), part = low.match(/\b(morning|afternoon|evening)\b/)?.[1] ?? '';
+  const home = homes.filter((h) => h.address && ` ${low} `.includes(` ${plain(h.address).trim()} `)).sort((a, b) => b.address.length - a.address.length)[0] ?? (homes.length === 1 ? homes[0] : null);
+  const name = ours?.[1] ?? raw.match(/\b(?:[Tt]his is|[Mm]y name is|I[’']m|I am)\s+(\p{Lu}[\p{L}’'-]*(?: \p{Lu}[\p{L}’'-]*){0,2})/u)?.[1] ?? '', contact = raw.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)?.[0] ?? raw.match(/(?<!\d)(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)/)?.[0] ?? '';
+  const md = low.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* (\d{1,2})(?:st|nd|rd|th)?\b/), sl = low.match(/(?<![\d/])(1[0-2]|0?[1-9])\/(\d{1,2})(?!\d)/), wd = low.match(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/)?.[1];
+  const day = md ? dated(MONTHS.indexOf(md[1]), +md[2], now) : sl ? dated(sl[1] - 1, +sl[2], now) : /\btomorrow\b/.test(low) ? today(1, now) : /\b(today|tonight)\b/.test(low) ? today(0, now) : wd ? today((WEEK.indexOf(wd) - now.getDay() + 7) % 7 || 7, now) : '';
+  const c = low.match(/(?<![\d:])(1[0-2]|0?[1-9])(?::([0-5]\d))? ?(am|pm|a m|p m)\b/), bare = !c && low.match(/\b(?:at|around|by) (1[0-2]|0?[1-9]):([0-5]\d)\b/), hour = c ? (+c[1] % 12) + (c[3][0] === 'p' ? 12 : 0) : bare ? (+bare[1] < 8 ? +bare[1] + 12 : +bare[1]) : 0, hit = c || bare;
+  const time = hit ? `${String(hour).padStart(2, '0')}:${hit[2] ?? '00'}` : /\bnoon\b/.test(low) ? '12:00' : PART[part] ?? '';
+  return { home: home?.id ?? '', name: text(name.trim(), 80), contact, day, time, note: text([part && !hit ? `Asked for the ${part}.` : '', ours ? ours[2].trim() : raw].filter(Boolean).join(' '), 500) };
+}
+
 /** What finished showings of one home add to the seller's update. Never who came. */
 export const shown = (visits, home) => { const L = visits.filter((v) => v.home === home && v.feel && v.feel !== 'away'); return { count: L.length, feels: L.map((v) => v.feel), comments: L.map((v) => v.word.trim()).filter(Boolean) }; };
 /** Someone who came goes on the follow-up list for tomorrow, once, however many times they come. */
