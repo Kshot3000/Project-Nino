@@ -6,7 +6,7 @@ const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const lower = (s) => (/^[A-Z][a-z ]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 const pct = (v, d) => (v === '' || v == null ? d : num(v));
 
-export const newHome = (o = {}) => ({ address: '', town: '', price: '', beds: '', baths: '', sqft: '', year: '', kind: 'House', status: 'For sale', features: '', open: '', link: '', owed: '', fee: '', costs: '', views: '', saves: '', showings: '', growth: '', tax: '', hoa: '', words: {}, photos: [], visitors: [], offers: [], comps: [], ...o });
+export const newHome = (o = {}) => ({ address: '', town: '', price: '', beds: '', baths: '', sqft: '', year: '', kind: 'House', status: 'For sale', features: '', open: '', link: '', owed: '', fee: '', costs: '', views: '', saves: '', showings: '', growth: '', tax: '', hoa: '', itemized: false, items: {}, tries: {}, words: {}, photos: [], visitors: [], offers: [], comps: [], ...o });
 
 /** "4 beds, 3 baths, 2,900 sq ft", leaving out what isn't known. */
 export const facts = (h) => [num(h.beds) && count(num(h.beds), 'bed'), num(h.baths) && count(num(h.baths), 'bath'), num(h.sqft) && `${num(h.sqft).toLocaleString('en-US')} sq ft`].filter(Boolean).join(', ');
@@ -47,8 +47,17 @@ export const wordCheck = (text) => RULES.flatMap(([re, why, instead]) => [...Str
 
 // ---- Offers
 
-/** What the seller keeps from one offer. fee and costs are percentages of the price. */
-export function net(offer, h) { const price = num(offer.price); return price - num(offer.credit) - (price * (pct(h.fee, 5) + pct(h.costs, 2))) / 100 - num(h.owed); }
+const PARTS = [['title', 'Title insurance and closing'], ['lawyer', 'Lawyer'], ['stamps', 'Transfer tax'], ['months', 'Property tax credit'], ['repairs', 'Repairs and credits'], ['dues', 'Association fees'], ['other', 'Other costs']];
+/** Closing costs at a price: one percentage, or the lines the realtor filled in. fee and costs are percentages of the price, stamps is dollars for each $1,000. */
+const closing = (price, h) => (h.itemized ? PARTS.map(([k, name]) => { const v = num(h.items?.[k]); return [name, k === 'stamps' ? (price * v) / 1000 : k === 'months' ? (num(h.tax) / 12) * v : v]; }).filter(([, v]) => v) : [['Closing costs', (price * pct(h.costs, 2)) / 100]]);
+/** Everything between a price and what the seller keeps: { lines: [[name, dollars]], net }. Offers, the net sheet and the presentation all come from here. */
+export function sheet(price, h, credit = 0) { const lines = [['Agent fees', (price * pct(h.fee, 5)) / 100], ...closing(price, h), ...(credit ? [['Money back to the buyer', credit]] : []), ...(num(h.owed) ? [['Loan payoff', num(h.owed)]] : [])].map(([k, v]) => [k, Math.round(v)]); return { lines, net: price - lines.reduce((s, [, v]) => s + v, 0) }; }
+/** What the seller keeps from one offer. */
+export const net = (offer, h) => sheet(num(offer.price), h, num(offer.credit)).net;
+/** The price that leaves the seller this much, rounded up to $500, or 0 if none does. Costs grow in a straight line with the price, so two points are enough. */
+export function priceFor(goal, h) { const at0 = sheet(0, h).net, each = (sheet(1e6, h).net - at0) / 1e6; return goal && each > 0 ? Math.ceil((goal - at0) / each / 500 - 1e-6) * 500 : 0; }
+/** Closing costs as one percentage, for the seller presentation. */
+export const costsPct = (h, price) => (h.itemized && price ? String(+((100 * closing(price, h).reduce((s, [, v]) => s + v, 0)) / price).toFixed(2)) : h.costs);
 
 /** Things that could still stop or shrink this sale, in plain words. */
 export function risks(offer) {
@@ -152,7 +161,7 @@ export function cleanHome(o) {
   if (!o || typeof o !== 'object') return null; const h = newHome(), text = (v, n = 2000) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, n) : ''), arr = (v, n) => (Array.isArray(v) ? v.slice(0, n).filter((x) => x && typeof x === 'object') : []), id = (v) => text(v, 40).replace(/[^\w-]/g, '');
   for (const k in h) if (typeof h[k] === 'string') h[k] = text(o[k]) || h[k]; for (const k of ['listing', 'text', 'post']) if (o.words?.[k]) h.words[k] = text(o.words[k], 6000);
   h.photos = arr(o.photos, 60).map((p) => ({ id: id(p.id), name: text(p.name, 60), note: text(p.note, 300), w: num(p.w) || 3, h: num(p.h) || 2, doors: arr(p.doors, 12).map((d) => ({ x: Math.min(1, num(d.x)), y: Math.min(1, num(d.y)), to: id(d.to), say: text(d.say, 60) })) })).filter((p, i, all) => p.id && all.findIndex((q) => q.id === p.id) === i);
-  if (o.sample === true) h.sample = true;
+  if (o.sample === true) h.sample = true; h.itemized = o.itemized === true; for (const [k] of PARTS) { const t = text(o.items?.[k], 20); if (t) h.items[k] = t; } for (const k of ['a', 'b', 'c', 'goal']) { const t = text(o.tries?.[k], 20); if (t) h.tries[k] = t; }
   const ids = new Set(h.photos.map((p) => p.id)); h.photos.forEach((p) => (p.doors = p.doors.filter((d) => ids.has(d.to) && d.to !== p.id)));
   h.visitors = cleanPeople(o.visitors);
   h.comps = arr(o.comps, 40).map((c) => ({ id: id(c.id), address: text(c.address, 80), price: text(c.price, 20), sold: monthNo(c.sold) ? c.sold : '', sqft: text(c.sqft, 10), beds: text(c.beds, 5), baths: text(c.baths, 5), far: num(c.far), county: !!c.county, on: !!c.on }));
