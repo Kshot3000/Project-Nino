@@ -4,6 +4,7 @@ const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return ne
 const photo = (n, name, note, doors, h = 1066) => ({ id: `oak-${n}`, src: `p/oak-${n}.webp`, name, note, w: 1600, h, doors: doors.map(([x, y, to, say]) => ({ x, y, to: `oak-${to}`, say })) });
 export const sample = () => newHome({
   id: 'sample', sample: true, address: '14 Example Street', town: '', price: '685000', beds: '4', baths: '3', sqft: '2900', features: 'Garden doors across the living room, Second sitting room with a wood floor, Stone fountain, Large oak over the terrace', open: 'Saturday, 1 to 3 pm', owed: '210000', fee: '5', costs: '2', views: '412', saves: '37', showings: '6', tax: '14200',
+  plan: { live: day(-12), signed: '', close: '', done: ['agree', 'forms', 'lead', 'tidy', 'photos', 'words', 'list'], moved: {}, off: [], own: [{ id: 'sp1', say: 'Bring more flyers', due: day(2) }] },
   photos: [
     photo(1, 'Front', '', [[0.53, 0.5, 2, 'Go inside'], [0.08, 0.58, 5, 'To the big tree']], 1068),
     photo(2, 'Living room', 'Doors open straight onto the lawn', [[0.52, 0.47, 1, 'Out to the front'], [0.9, 0.5, 3, 'Turn around']]),

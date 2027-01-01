@@ -25,10 +25,10 @@ export function sureNote(v, at, agent = {}, now = new Date()) { const d = dayNam
 /** Sent after: what did they think? */
 export const askNote = (v, at, agent = {}) => (v.agent ? `${hello(v, agent)} Thank you for showing ${at || 'the home'}. What did your buyer think of the home and the price?` : `${hello(v, agent)} Thank you for coming to see ${at || 'the home'}. What did you think of it?`);
 
-const stamp = (d) => d.toISOString().replace(/[-:]|\.\d+/g, ''), title = (v, at) => `Showing: ${at.split(',')[0] || 'a home'}${v.name ? ` with ${v.name}` : ''}`, about = (v) => [v.name && `${v.agent ? 'Agent' : 'With'}: ${v.name}`, v.contact, v.note].filter(Boolean).join('\n');
+export const stamp = (d) => d.toISOString().replace(/[-:]|\.\d+/g, ''), title = (v, at) => `Showing: ${at.split(',')[0] || 'a home'}${v.name ? ` with ${v.name}` : ''}`, about = (v) => [v.name && `${v.agent ? 'Agent' : 'With'}: ${v.name}`, v.contact, v.note].filter(Boolean).join('\n');
 /** One line of a calendar file: special characters marked, and no part longer than 75 bytes, as the standard asks (RFC 5545). */
-const line = (k, v) => { const all = `${k}:${v}`, size = (c) => new TextEncoder().encode(c).length; let out = '', n = 0; for (const c of all) { const s = size(c); if (n + s > 75) { out += '\r\n '; n = 1; } out += c; n += s; } return out; };
-const mark = (s) => String(s).replace(/\\/g, '\\\\').replace(/\r?\n|\r/g, '\\n').replace(/([,;])/g, '\\$1');
+export const line = (k, v) => { const all = `${k}:${v}`, size = (c) => new TextEncoder().encode(c).length; let out = '', n = 0; for (const c of all) { const s = size(c); if (n + s > 75) { out += '\r\n '; n = 1; } out += c; n += s; } return out; };
+export const mark = (s) => String(s).replace(/\\/g, '\\\\').replace(/\r?\n|\r/g, '\\n').replace(/([,;])/g, '\\$1');
 /** A calendar file for one showing or many. Opening it again replaces the same showings instead of doubling them. */
 export function calendar(visits, homes, now = new Date()) {
   const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nino//Showings//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
