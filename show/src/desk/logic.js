@@ -145,6 +145,9 @@ export const csv = (h) => [['Name', 'Phone or email', 'Has an agent', 'May follo
 /** Photos in the order a visitor would walk them, starting with the first; unjoined ones come last. */
 export function route(photos) { const by = new Map(photos.map((p) => [p.id, p])), seen = new Set(), out = []; const go = (p) => { if (!p || seen.has(p.id)) return; seen.add(p.id); out.push(p.id); p.doors.forEach((d) => go(by.get(d.to))); }; photos.forEach(go); return out; }
 
+/** The stored photos a home uses: the one shown, and the first version of one that was touched up. A tool that stores another picture under its own name must add it here, or an account won't keep it. */
+export const needs = (h) => h.photos.flatMap((p) => [p.src ? '' : p.id, p.fix && !p.was ? `${p.id}-was` : '']).filter(Boolean);
+
 const cleanPerson = (v) => { const text = (x, n) => (typeof x === 'string' ? x.slice(0, n) : ''); return { id: text(v.id, 40).replace(/[^\w-]/g, ''), at: text(v.at, 40), name: text(v.name, 80), contact: text(v.contact, 120), agent: !!v.agent, ok: !!v.ok, told: !!v.told, due: /^\d{4}-\d\d-\d\d$/.test(v.due ?? '') ? v.due : '', feel: FEEL[v.feel] ? v.feel : '', liked: (Array.isArray(v.liked) ? v.liked : []).slice(0, 20).map((x) => text(x, 60)).filter(Boolean), note: text(v.note, 2000), ...(v.home && { home: text(v.home, 40) }) }; };
 export const cleanPeople = (a) => (Array.isArray(a) ? a.slice(0, 5000).filter((v) => v && typeof v === 'object').map(cleanPerson) : []);
 /** A saved copy from another device, or from someone else's file: keep only what we know, with the right types. */
