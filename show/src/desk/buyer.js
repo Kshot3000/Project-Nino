@@ -19,9 +19,11 @@ export function visitNote({ host, who, home, day, time, ask }) {
 }
 
 /** Brings the two forms on the page to life. */
-export function startBuyer({ home, host, tax, fee, tel, mail }) {
+export function startBuyer({ home, host, tax, fee, tel, mail, at: from }) {
   const at = (id) => document.getElementById(id), money = (n) => `$${Math.round(n).toLocaleString('en-US')}`, put = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
-  const cost = at('cost'), visit = at('visit');
+  const cost = at('cost'), visit = at('visit'), trip = at('trip');
+  // Google Maps opens with the buyer's own trip; nothing is sent before they tap
+  if (trip) trip.addEventListener('submit', (e) => { e.preventDefault(); const f = new FormData(trip), to = String(f.get('to')).trim(); if (!to) return trip.elements.to.focus(); open(`https://www.google.com/maps/dir/?${new URLSearchParams({ api: '1', origin: from, destination: to, travelmode: String(f.get('how')) })}`, '_blank', 'noopener'); });
   if (cost) {
     const show = () => { const f = Object.fromEntries(new FormData(cost)), m = monthly({ ...f, tax, fee, years: +f.years }), out = at('month'); if (!m) return out.replaceChildren(put('p', 'Type your down payment and a rate to see one month in this home.'));
       const list = document.createElement('dl'); for (const [k, v] of m.parts) list.append(put('dt', k), put('dd', money(v)));

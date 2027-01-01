@@ -25,7 +25,7 @@ export function connect({ url, key }) {
   return {
     get me() { return me; },
     /** Who is signed in here, from what the browser kept. Works without a connection. */
-    async resume() { const { data } = await sb.auth.getSession(); me = data.session?.user ?? null; return me; },
+    async resume() { const { data, error } = await sb.auth.getSession(); if (error && (error.name === 'AuthRetryableFetchError' || !error.status || error.status >= 500)) throw error; me = data.session?.user ?? null; return me; },
     onchange: (fn) => sb.auth.onAuthStateChange((what, s) => { me = s?.user ?? null; fn(what); }),
     async enter(email, password) { me = must(await sb.auth.signInWithPassword({ email, password })).user; return me; },
     /** Returns the new person, or null when a code was emailed first. */

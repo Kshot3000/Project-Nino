@@ -43,20 +43,27 @@ begin
   return query select true, next, p_data;
 end $$;
 
+create schema private;  -- for the rules themselves. The website can't call anything in here
+revoke all on schema private from public;
+grant usage on schema private to authenticated;
+
 -- ---- A home's own web page
 
 -- Only these fields may ever reach a public page. Anything else, such as visitors, offers, what is owed or a new field nobody thought about, is refused here,
 -- whatever the website sends. To show a new field, add it here and in publicHome() in show/src/desk/public.js.
+create function private.only_keys(list jsonb, most int, keys text[]) returns boolean language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(list) = 'array' then jsonb_array_length(list) <= most and not exists (select 1 from jsonb_array_elements(list) o
+    where case when jsonb_typeof(o) = 'object' then o - keys <> '{}'::jsonb or exists (select 1 from jsonb_each(o) e where e.key <> 'doors' and jsonb_typeof(e.value) not in ('string', 'number')) else true end) else false end
+$$;
 create function public.only_public(d jsonb) returns boolean language sql immutable set search_path = '' as $$
   select coalesce(jsonb_typeof(d) = 'object' and pg_column_size(d) < 200000
-    and d - array['address','town','price','beds','baths','sqft','year','kind','status','features','open','tax','hoa','listing','sample','agent','rooms'] = '{}'::jsonb
+    and d - array['address','town','price','beds','baths','sqft','year','kind','status','features','open','tax','hoa','listing','sample','agent','rooms','schools','trips'] = '{}'::jsonb
     and jsonb_typeof(d->'agent') = 'object' and (d->'agent') - array['name','firm','phone','email','color'] = '{}'::jsonb
-    and not exists (select 1 from jsonb_each(d) e where e.key not in ('agent','rooms','sample') and jsonb_typeof(e.value) <> 'string')
+    and not exists (select 1 from jsonb_each(d) e where e.key not in ('agent','rooms','sample','schools','trips') and jsonb_typeof(e.value) <> 'string')
     and not exists (select 1 from jsonb_each(d->'agent') e where jsonb_typeof(e.value) <> 'string')
-    and case when jsonb_typeof(d->'rooms') = 'array' then jsonb_array_length(d->'rooms') <= 60 and not exists (
-      select 1 from jsonb_array_elements(d->'rooms') r where jsonb_typeof(r) <> 'object' or r - array['id','name','pic','bare','w','h','doors'] <> '{}'::jsonb
-        or case when jsonb_typeof(r->'doors') = 'array' then exists (select 1 from jsonb_array_elements(r->'doors') o where jsonb_typeof(o) <> 'object' or o - array['x','y','to','say'] <> '{}'::jsonb) else true end)
-      else false end, false)
+    and private.only_keys(d->'schools', 40, array['name','miles']) and private.only_keys(d->'trips', 20, array['to','mins','how'])
+    and private.only_keys(d->'rooms', 60, array['id','name','pic','bare','w','h','doors'])
+    and case when jsonb_typeof(d->'rooms') = 'array' then not exists (select 1 from jsonb_array_elements(d->'rooms') r where not private.only_keys(r->'doors', 12, array['x','y','to','say'])) else false end, false)
 $$;
 create table public.pages (
   code text primary key default substr(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 1, 20) check (code ~ '^[0-9a-f]{20}$'),
@@ -83,10 +90,6 @@ $$;
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values
   ('photos', 'photos', false, 5000000, array['image/jpeg', 'image/png', 'image/webp']),
   ('homes', 'homes', true, 2000000, array['image/jpeg']);
-create schema if not exists private;
-revoke all on schema private from public;
-grant usage on schema private to authenticated;
--- outside the public schema, so the website can't call it; only the storage rules do
 create function private.has_room() returns boolean language sql stable security definer set search_path = '' as $$
   select count(*) < 5000 from storage.objects o where o.owner_id = (select auth.uid())::text
 $$;

@@ -16,6 +16,12 @@ export function PLAN(homes, visits, { el, btn, modal, tick, toast, saveVisits, c
   pick(x.home || other); look();
 }
 
+/** A buyer's message, pasted in, becomes a showing to check and save. */
+function PASTE(homes, { el, btn, modal, toast, plan }) {
+  const said = el('textarea', { rows: 6, required: true, maxLength: 4000, placeholder: 'Hi, this is Sam. I’d like to see 14 Oak Street on Saturday, in the morning.' });
+  const d = modal('Paste a buyer’s message', el('form', { class: 'form', onsubmit: (e) => { e.preventDefault(); const x = T.readAsk(said.value, homes), miss = [!x.home && 'the home', !x.day && 'the day', !x.time && 'the time', !x.name && 'the name'].filter(Boolean); d.close(); plan(x); toast(miss.length ? `The message doesn’t say ${miss.join(', ').replace(/, ([^,]*)$/, ' or $1')}. Fill that in.` : 'Check the day and time, then save'); } }, el('label', { class: 'w' }, 'A text or email from a buyer', said), el('p', { class: 'small w' }, 'It’s read on this device and sent nowhere.'), el('button', { class: 'btn' }, 'Read it'))); said.focus();
+}
+
 export function VISITS(homes, visits, people, tools) {
   const { el, btn, modal, tick, toast, copy, saveVisits, savePeople, render, uid, agent, deliver, plan } = tools, now = new Date(), P = T.plan(visits, now), away = { target: '_blank', rel: 'noopener noreferrer' };
   const file = (list, name) => deliver(new Blob([T.calendar(list, homes)], { type: 'text/calendar' }), name), remove = (v) => { const i = visits.indexOf(v); visits.splice(i, 1); saveVisits(); render(); toast('Showing removed. If it’s in your calendar, remove it there too.', () => { visits.splice(i, 0, v); saveVisits(); render(); }); };
@@ -31,7 +37,7 @@ export function VISITS(homes, visits, people, tools) {
       el('button', { type: 'button', class: 'x', 'aria-label': `Remove the showing with ${v.name}`, onclick: () => remove(v) }, '×'));
   };
   return [el('div', { class: 'lede' }, el('h2', {}, P.ahead.length ? `${P.ahead.length} showing${P.ahead.length === 1 ? '' : 's'} coming up` : 'No showings planned'), el('p', {}, P.ahead.length ? 'Send each person the time, and put it in your calendar with a reminder 30 minutes before.' : 'Plan one for your own listing, or for any address you’re taking a buyer to.')),
-    el('div', { class: 'acts' }, btn('Plan a showing', () => plan()), P.ahead.length > 1 ? btn('Save all to a calendar file', () => file(P.ahead, 'showings.ics'), true) : ''),
+    el('div', { class: 'acts' }, btn('Plan a showing', () => plan()), btn('Paste a buyer’s message', () => PASTE(homes, tools), true), P.ahead.length > 1 ? btn('Save all to a calendar file', () => file(P.ahead, 'showings.ics'), true) : ''),
     P.over.length ? el('div', {}, el('h3', {}, 'How did these go?'), el('div', { class: 'people soon' }, P.over.map((v) => row(v, 'over')))) : '',
     P.days.map(({ day, list }) => el('div', {}, el('div', { class: 'dayhead' }, el('h3', {}, T.dayName(day, now)), new Set(list.map((v) => T.where(v, homes)).filter(Boolean)).size > 1 ? el('a', { class: 'btn quiet', href: T.directions(list, homes), ...away }, 'Directions for the day') : ''), el('div', { class: 'people soon' }, list.map((v) => row(v, 'ahead'))))),
     P.done.length ? el('details', { class: 'past' }, el('summary', {}, `Finished showings (${P.done.length})`), el('div', { class: 'people soon' }, P.done.slice(0, 50).map((v) => row(v, 'done')))) : '',

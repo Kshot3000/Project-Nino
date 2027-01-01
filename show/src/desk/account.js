@@ -6,7 +6,7 @@ import { patch } from './merge.js';
 import { linkEnd, publicMark } from './public.js';
 import { needs } from './logic.js';
 const CFG = typeof __CLOUD__ === 'undefined' ? {} : __CLOUD__, KEEP = 'nino-account'; // the same name as in cloud.js, which isn't loaded until it is needed
-const MIN = 10;
+const MIN = 10, NOLINE = 'No connection right now. Your work is safe on this device.';
 
 /** desk: { homes(), people(), visits(), current(), choose, render, flush, wake(data), picture(photo) -> Blob, furnished(photo) -> Blob, fresh(ids), backup, ui: { el, btn, modal, toast, copy }, brand, setBrand, color, base } */
 export function startAccount(desk) {
@@ -42,8 +42,8 @@ export function startAccount(desk) {
   const soon = (ms = 2000) => { clearTimeout(timer); timer = setTimeout(round, ms); };
   /** One round with the account, never two at once. */
   async function round() {
-    if (!S || lost || state === 'again' || state === 'leaving') return; if (running) { again = true; return running; } clearTimeout(timer); if (!navigator.onLine) return tell('off', explain({ message: 'network' })); tell('busy');
-    running = (async () => { try { const { missing } = await syncOnce({ state: S, local, remote: cloud.remote, keep }); for (const id of Object.keys(S.hide ?? {})) { if (!desk.homes().some((h) => h.id === id && h.page?.at)) await cloud.hide(id); delete S.hide[id]; await keep(); } if (!swept) { swept = true; await cloud.remote.sweep(named(S)); } tell('saved', missing ? `${missing} photo${missing === 1 ? ' hasn’t' : 's haven’t'} arrived from your other device yet` : ''); } catch (e) { const out = e?.status === 401 || /jwt|PGRST30|sign in first/i.test(`${e?.code} ${e?.message}`) || !(await cloud.resume().catch(() => cloud.me)); tell(out ? 'again' : 'off', explain(e)); } })();
+    if (!S || lost || state === 'again' || state === 'leaving') return; if (running) { again = true; return running; } clearTimeout(timer); if (!navigator.onLine) return tell('off', NOLINE); tell('busy');
+    running = (async () => { try { await load(); if (!cloud.me) { const me = await cloud.resume(); if (me && me.id !== S.owner) await cloud.leave(); if (me?.id !== S.owner) return tell('again'); } const { missing } = await syncOnce({ state: S, local, remote: cloud.remote, keep }); for (const id of Object.keys(S.hide ?? {})) { if (!desk.homes().some((h) => h.id === id && h.page?.at)) await cloud.hide(id); delete S.hide[id]; await keep(); } if (!swept) { swept = true; await cloud.remote.sweep(named(S)); } tell('saved', missing ? `${missing} photo${missing === 1 ? ' hasn’t' : 's haven’t'} arrived from your other device yet` : ''); } catch (e) { const out = e?.status === 401 || /jwt|PGRST30|sign in first/i.test(`${e?.code} ${e?.message}`) || (cloud && !(await cloud.resume().catch(() => true))); tell(out ? 'again' : 'off', explain(e) || NOLINE); } })();
     await running; running = null; if (again) { again = false; soon(500); }
   }
   addEventListener('online', () => S && soon(300)); document.addEventListener('visibilitychange', () => { if (S) document.hidden ? round() : soon(300); }); setInterval(() => { if (S && !document.hidden) soon(0); }, 45000);
@@ -54,7 +54,7 @@ export function startAccount(desk) {
 
   /** Newest tab wins. Two tabs with their own copy of the homes would undo each other's work. */
   let held = false; const hold = () => { if (held) return; held = true; navigator.locks?.request(KEEP, { steal: true }, () => new Promise(() => {})).catch(() => { lost = true; desk.flush(); const d = modal('Open in another tab', el('p', {}, 'Your homes are open in a newer tab. Work in one tab at a time, so nothing gets mixed up.'), el('div', { class: 'acts' }, btn('Use this one instead', () => location.reload()))); d.addEventListener('close', () => location.reload()); }); };
-  async function begin(me) { S = await store.get('set', 'sync').catch(() => null) ?? newState(me.id); S.owner = me.id; S.email = me.email; await keep(); hold(); tell('busy'); await round(); }
+  async function begin(me) { S ??= await store.get('set', 'sync').catch(() => null) ?? newState(me.id); S.owner = me.id; S.email = me.email; await keep(); hold(); tell('busy'); await round(); }
   async function empty() { tell('leaving'); S = null; store.watch(() => {}); await running?.catch(() => {}); await store.clear(); await store.put('set', 'seen', 1); desk.setBrand({}); try { sessionStorage.clear(); } catch {} location.reload(); }
 
   // ---- Dialogs
@@ -103,6 +103,11 @@ export function startAccount(desk) {
   }
 
   return { line: () => { paint(); return line; }, panel, share, stale: (h) => ready && !!S && stale(h), get on() { return !!S; },
+    /** Whether the account holds a copy, so losing this device's own isn't a worry. Also before it has loaded. */
+    get safe() { if (S) return state !== 'again'; try { return ready && !!localStorage.getItem(KEEP); } catch { return false; } },
     /** After the homes are loaded: picks up where this device left off. */
-    async start() { if (!ready) return; paint(); const was = await store.get('set', 'sync').catch(() => null); let held = null; try { held = localStorage.getItem(KEEP); } catch {} if (!was && !held) return; await load(); const me = await cloud.resume().catch(() => null); if (me && (!was || was.owner === me.id)) return begin(me); if (was) { S = was; hold(); tell('again'); } else if (me) await cloud.leave(); } };
+    async start() {
+      if (!ready) return; paint(); const was = await store.get('set', 'sync').catch(() => null); if (was?.owner) { S = was; hold(); return round(); } // at once, so nothing changed while the account loads goes unnoticed
+      let held = null; try { held = localStorage.getItem(KEEP); } catch {} if (!held) return; try { await load(); const me = await cloud.resume(); if (me) await begin(me); } catch { /* not reachable: the line still offers to sign in */ }
+    } };
 }
