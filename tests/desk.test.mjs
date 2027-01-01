@@ -10,6 +10,7 @@ import { cleanFix, curves, grow, moveSpot, NONE, plainFix, suggest, tone } from 
 import * as S from '../show/src/desk/steps.js';
 import { cleanStage, floorAt, lens, mood, MOST, newStage, PIECES, SETS } from '../show/src/desk/stage-math.js';
 import { existsSync } from 'node:fs';
+import { kindOf, lasts, part, script, showing } from '../show/src/desk/reel.js';
 import * as A from '../show/src/desk/around.js';
 
 const photo = (id, doors = [], name = '') => ({ id, name, note: '', w: 3, h: 2, doors: doors.map((to) => ({ x: 0.5, y: 0.5, to, say: '' })) });
@@ -156,4 +157,12 @@ describe('a buyer’s message becomes a showing', () => {
   it('reads the message our own page writes, for every day it offers', () => { const days = visitDays(now); days.forEach((day, i) => expect(read(visitNote({ host: 'Dana Lee', who: 'sam o’neil', home: '14 Oak St', day, time: 'afternoon', ask: 'How old is the roof?' }))).toEqual({ home: 'a', name: 'sam o’neil', contact: '', day: today(i + 1, now), time: '13:00', note: 'Asked for the afternoon. How old is the roof?' })); });
   it('reads a buyer’s own words', () => { expect(read('Hello! My name is Ana María Ruiz, can we see 114 oak st. tomorrow at 3:30 PM? 847-555-0142')).toMatchObject({ home: 'b', name: 'Ana María Ruiz', day: '2027-01-01', time: '15:30', contact: '847-555-0142' }); expect(read('Is 1/9 at 10:15 ok for 14 Oak St? sam@example.com')).toMatchObject({ day: '2027-01-09', time: '10:15', contact: 'sam@example.com' }); expect(read('Saturday at noon?')).toMatchObject({ day: '2027-01-02', time: '12:00', home: '' }); expect(read('Jan 5th, 12 am or 12 pm')).toMatchObject({ day: '2027-01-05', time: '00:00' }); });
   it('leaves out what it can’t tell', () => { expect(read('I’m interested in the home, is it still for sale?')).toMatchObject({ home: '', name: '', day: '', time: '', contact: '' }); expect(read('Could we come December 20 or February 30?').day).toBe(''); expect(read('in the afternoon').time).toBe('13:00'); expect(read('hello', [homes[0]]).home).toBe('a'); for (const x of [null, '', 7]) expect(read(x)).toMatchObject({ day: '', name: '' }); });
+});
+
+describe('the video', () => {
+  const S = script([{ name: 'Front' }, { name: 'Kitchen', stage: {} }, { name: 'Bath' }]);
+  it('opens, goes room by room and ends with who to call, in half a minute at most', () => { expect(S.map((s) => s.kind)).toEqual(['open', 'room', 'room', 'end']); expect(S[1]).toMatchObject({ name: 'Kitchen', staged: true }); expect(S[0].staged).toBe(false); expect(lasts(script(Array(40).fill({})))).toBeLessThanOrEqual(30); });
+  it('always has a picture on screen, and never more than two', () => { for (let t = 0; t <= lasts(S); t += 0.05) { const on = showing(S, t); expect(on.length).toBeGreaterThan(0); expect(on.length).toBeLessThan(3); expect(on[0].see).toBe(1); expect(on.filter((x) => x.say > 0).length).toBeLessThan(2); } expect(showing(S, 0)[0].say).toBe(1); expect(showing(S, 5)[0].say).toBe(1); expect(showing(S, lasts(S))[0].say).toBe(1); expect(showing(S, lasts(S)).at(-1).s.kind).toBe('end'); });
+  it('stays inside every photo, whatever its shape', () => { for (const [w, h] of [[1800, 1200], [1200, 1800], [1000, 1000], [4000, 900], [300, 2000], [1080, 1920]]) for (const way of [1, -1]) for (const k of [0, 0.5, 1]) { const a = part(w, h, k, way); expect(a.x).toBeGreaterThanOrEqual(-1e-6); expect(a.y).toBeGreaterThanOrEqual(-1e-6); expect(a.x + a.w).toBeLessThanOrEqual(w + 1e-6); expect(a.y + a.h).toBeLessThanOrEqual(h + 1e-6); expect(a.w / a.h).toBeCloseTo(9 / 16, 5); } });
+  it('asks for the kind of video Instagram takes first', () => { expect(kindOf(() => true)).toContain('avc1'); expect(kindOf((t) => t.includes('webm'))).toContain('webm'); expect(kindOf(() => false)).toBe(''); });
 });
