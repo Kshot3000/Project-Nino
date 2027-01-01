@@ -28,6 +28,7 @@ A realtor adds a home once, and every tool works from it. `src/desk/` holds the 
 | `plan.js`, `steps.js` | The plan from listing to closing. `steps.js` holds the steps and how each date is worked out. The days are common starting points that the realtor changes to match the contract |
 | `net.js` | The seller's net sheet. `sheet()` in `logic.js` is the one place that works out what a seller keeps, so offers, the net sheet and the presentation agree |
 | `stage.js`, `stage-scene.js`, `stage-math.js` | Virtual staging. The editor, the three.js drawing (loaded only when it is opened) and the arithmetic. The staged picture is kept beside the real photo under the same id plus `-staged`, always says “Virtually staged”, and buyers can switch to the real room. Posts and flyers use the real photo. Furniture files in `public/furniture` are CC0 models from Poly Haven, made smaller with gltf-transform; the sofa, bed, rug and lamp are made in code |
+| `nearby.js`, `around.js` | Schools and trips for the buyer's page. A tap sends the address to OpenStreetMap and the location to the government's public school list (NCES). Schools show names and distances, never ratings, because of fair housing rules. Trip times open in Google Maps, which needs no key |
 | `store.js` | Keeps homes, visitors and photos in the browser (IndexedDB) and makes photos smaller |
 | `desk.js`, `desk.css` | The page itself |
 | `sample.js` | The example home a first visit starts with |
