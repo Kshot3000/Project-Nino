@@ -32,6 +32,8 @@ A realtor adds a home once, and every tool works from it. `src/desk/` holds the 
 | `nearby.js`, `around.js` | Schools and trips for the buyer's page. A tap sends the address to OpenStreetMap and the location to the government's public school list (NCES). Schools show names and distances, never ratings, because of fair housing rules. Trip times open in Google Maps, which needs no key |
 | `times.js` `readAsk` | Reads a buyer's pasted message (from the button on a home's page, or in their own words) into a showing to check |
 | `install.js`, `../../sw.js` | The tools on a home screen and with no signal. Apple browsers delete saved data after seven days of browsing without a tap on the page, so realtors there get a warning and a copy to save |
+| `reel.js` | A tall video for Reels and TikTok: the photos in motion, drawn on a canvas and recorded by the browser as it plays (H.264 where the browser has it). Staged rooms are labeled |
+| `listing.js` | Reads a pasted listing (MLS, website or email) into the home's facts and description. The realtor ticks what to use |
 | `store.js` | Keeps homes, visitors and photos in the browser (IndexedDB) and makes photos smaller |
 | `desk.js`, `desk.css` | The page itself |
 | `sample.js` | The example home a first visit starts with |

@@ -7,13 +7,13 @@ const SHOW = '"Bricolage Grotesque Variable", system-ui, sans-serif', BODY = '"H
 /** Fills a box with a picture, centered, without stretching it. */
 const cover = (c, im, x, y, w, h) => { const W = im.naturalWidth, H = im.naturalHeight, k = Math.max(w / W, h / H), sw = w / k, sh = h / k; c.drawImage(im, (W - sw) / 2, (H - sh) / 2, sw, sh, x, y, w, h); };
 /** Words broken over lines, made smaller until they fit. Returns the height used; y is the top. */
-function words(c, text, x, y, w, { size, min = size * 0.5, lines = 2, weight = 650, font = SHOW, lead = 1.06, up = false }) {
+export function words(c, text, x, y, w, { size, min = size * 0.5, lines = 2, weight = 650, font = SHOW, lead = 1.06, up = false }) {
   if (!text) return 0; let out;
   for (; ; size *= 0.94) { c.font = `${weight} ${size}px ${font}`; out = ['']; for (const t of text.split(/\s+/)) { const n = out.at(-1) ? `${out.at(-1)} ${t}` : t; if (c.measureText(n).width <= w || !out.at(-1)) out[out.length - 1] = n; else out.push(t); } if ((out.length <= lines && out.every((l) => c.measureText(l).width <= w)) || size < min) break; }
   if (out.length > lines) { out = out.slice(0, lines); out[lines - 1] = `${out[lines - 1].replace(/[\s,.]+$/, '')}…`; }
   const h = out.length * size * lead; c.textBaseline = 'alphabetic'; out.forEach((l, i) => c.fillText(l, x, (up ? y - h : y) + size * (0.82 + i * lead), w)); return h;
 }
-const pill = (c, text, x, y, size, fill, ink) => { c.font = `650 ${size}px ${BODY}`; const w = c.measureText(text).width + size * 1.7, h = size * 2.1; c.fillStyle = fill; c.beginPath(); c.roundRect(x, y, w, h, h / 2); c.fill(); c.fillStyle = ink; c.textBaseline = 'middle'; c.fillText(text, x + size * 0.85, y + h * 0.53); return w; };
+export const pill = (c, text, x, y, size, fill, ink) => { c.font = `650 ${size}px ${BODY}`; const w = c.measureText(text).width + size * 1.7, h = size * 2.1; c.fillStyle = fill; c.beginPath(); c.roundRect(x, y, w, h, h / 2); c.fill(); c.fillStyle = ink; c.textBaseline = 'middle'; c.fillText(text, x + size * 0.85, y + h * 0.53); return w; };
 const code = (c, text, x, y, size) => { const q = qrcode(0, 'M'); q.addData(text); q.make(); const n = q.getModuleCount(), k = Math.floor(size / (n + 8)), pad = Math.floor((size - n * k) / 2); c.fillStyle = '#fff'; c.fillRect(x, y, size, size); c.fillStyle = '#13211b'; for (let r = 0; r < n; r++) for (let i = 0; i < n; i++) if (q.isDark(r, i)) c.fillRect(x + pad + i * k, y + pad + r * k, k, k); };
 export const goodLink = (s) => { try { const u = new URL(s); return /^https?:$/.test(u.protocol) ? u.href : ''; } catch { return ''; } };
 
