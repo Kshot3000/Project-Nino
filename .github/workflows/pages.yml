@@ -31,6 +31,8 @@ jobs:
       - run: npm run site
       # The showcase and the realtor tools (show/), at /new/
       - run: npm run studio && cp -r dist-studio dist-site/new
+      # The main address opens the new site; the Palatine site's front page moves to palatine.html
+      - run: node tools/front-door.mjs
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist-site }
       - id: deploy
