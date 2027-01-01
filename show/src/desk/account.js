@@ -8,25 +8,27 @@ import { needs } from './logic.js';
 const CFG = typeof __CLOUD__ === 'undefined' ? {} : __CLOUD__, KEEP = 'nino-account'; // the same name as in cloud.js, which isn't loaded until it is needed
 const MIN = 10;
 
-/** desk: { homes(), people(), visits(), current(), choose, render, flush, wake(data), picture(photo) -> Blob, fresh(ids), backup, ui: { el, btn, modal, toast, copy }, brand, setBrand, color, base } */
+/** desk: { homes(), people(), visits(), current(), choose, render, flush, wake(data), picture(photo) -> Blob, furnished(photo) -> Blob, fresh(ids), backup, ui: { el, btn, modal, toast, copy }, brand, setBrand, color, base } */
 export function startAccount(desk) {
   const { el, btn, modal, toast, copy } = desk.ui, ready = !!(CFG.url && CFG.key);
   let cloud = null, explain = () => '', S = null, state = 'out', said = '', timer = 0, running = null, again = false, lost = false, swept = false; const turns = new Map();
   const load = async () => { if (!cloud) { const m = await import('./cloud.js'); cloud = m.connect(CFG); explain = m.explain; cloud.onchange((what) => { if (what === 'SIGNED_OUT' && S && state !== 'leaving') tell('again'); }); } return cloud; };
   const keep = (x = S) => store.put('set', 'sync', x, true), mine = (v) => v.home !== 'sample', quietly = (p) => p.catch(() => toast('This device is out of space, so the last change wasn’t kept.'));
 
+  /** The furniture or the photo under it changed on another device: the furnished picture here is out of date and is drawn again when it is next needed. */
+  const redraft = async (ids) => { for (const id of ids) await store.del('pics', `${id}-staged`, true).catch(() => {}); desk.fresh(ids); };
   // ---- What sync.js sees of this page
   const local = {
     list: () => [...desk.homes().filter((h) => !h.sample).map((h) => ({ kind: 'home', id: h.id, data: h })), ...['people', 'visits', 'me'].map((kind) => ({ kind, id: 'all', data: local.get(kind, 'all') }))],
     get: (kind, id) => (kind === 'home' ? desk.homes().find((h) => h.id === id && !h.sample) : kind === 'people' ? desk.people() : kind === 'visits' ? desk.visits().filter(mine) : desk.brand()),
     apply(kind, id, data) {
-      if (kind === 'home') { const all = desk.homes(), i = all.findIndex((h) => h.id === id); if (data === null) { if (i < 0) return; const [x] = all.splice(i, 1); quietly(store.del('homes', id, true)); if (desk.current() === x) desk.choose(all[0] ?? null); } else { if (i < 0) { all.push(desk.wake(data)); all.sort((a, b) => (a.made ?? 0) - (b.made ?? 0)); } else patch(all[i], data); quietly(store.put('homes', id, all.find((h) => h.id === id), true)); } }
+      if (kind === 'home') { const all = desk.homes(), i = all.findIndex((h) => h.id === id); if (data === null) { if (i < 0) return; const [x] = all.splice(i, 1); quietly(store.del('homes', id, true)); if (desk.current() === x) desk.choose(all[0] ?? null); } else { if (i < 0) { all.push(desk.wake(data)); all.sort((a, b) => (a.made ?? 0) - (b.made ?? 0)); } else { const was = new Map(all[i].photos.map((p) => [p.id, JSON.stringify(p.stage)])); patch(all[i], data); redraft(all[i].photos.filter((p) => was.get(p.id) !== JSON.stringify(p.stage)).map((p) => p.id)); } quietly(store.put('homes', id, all.find((h) => h.id === id), true)); } }
       else if (kind === 'me') { desk.setBrand(data ?? {}); quietly(store.put('set', 'me', desk.brand(), true)); }
       else { const a = desk[kind](); patch(a, kind === 'visits' ? [...a.filter((v) => !mine(v)), ...(data ?? [])] : data ?? []); quietly(store.put('set', kind, a, true)); }
       redraw();
     },
     needs: () => new Set(desk.homes().filter((h) => !h.sample).flatMap(needs)), turn: (id) => turns.get(id) ?? 0,
-    pic: (id) => store.get('pics', id), async putPic(id, blob) { await store.put('pics', id, blob, true); desk.fresh([id]); redraw(); },
+    pic: (id) => store.get('pics', id), async putPic(id, blob) { await store.put('pics', id, blob, true); await redraft([id]); redraw(); },
   };
   // never redraws under someone's fingers: waits until they leave the field
   let due = false; const busy = () => document.activeElement?.closest?.('.desk')?.matches?.('*') && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName), redraw = () => { if (due) return; due = true; setTimeout(() => { if (busy()) return; due = false; desk.render(); }, 60); };
@@ -90,7 +92,7 @@ export function startAccount(desk) {
   let working = false;
   async function show(h) {
     if (working) return; working = true; toast(h.page?.at ? 'Updating the page' : 'Making the page'); const first = !h.page?.at;
-    try { const mark = publicMark(h, desk.brand(), desk.color()), code = await cloud.show(structuredClone(h), desk.brand(), desk.color(), desk.picture); h.page = { code, mark, at: new Date().toISOString() }; if (S.hide) delete S.hide[h.id]; if (!h.link || isOurs(h)) h.link = link(h); await store.put('homes', h.id, h); desk.render(); toast(first ? 'The link is ready' : 'The page is up to date'); } catch (e) { toast(explain(e)); } finally { working = false; }
+    try { const mark = publicMark(h, desk.brand(), desk.color()), code = await cloud.show(structuredClone(h), desk.brand(), desk.color(), desk.picture, desk.furnished); h.page = { code, mark, at: new Date().toISOString() }; if (S.hide) delete S.hide[h.id]; if (!h.link || isOurs(h)) h.link = link(h); await store.put('homes', h.id, h); desk.render(); toast(first ? 'The link is ready' : 'The page is up to date'); } catch (e) { toast(explain(e)); } finally { working = false; }
   }
   async function hide(h) { if (working) return; working = true; try { await cloud.hide(h.id); const was = isOurs(h); h.page = { code: h.page.code, at: '' }; if (was) h.link = ''; await store.put('homes', h.id, h); desk.render(); toast('The page is down. Photos can take up to an hour to disappear everywhere.', () => show(h)); } catch (e) { toast(explain(e)); } finally { working = false; } }
   const send = async (h) => { const url = link(h); if (navigator.share) { try { await navigator.share({ title: h.address || 'A home to walk through', url }); return; } catch (e) { if (e.name === 'AbortError') return; } } copy(url, 'Link copied'); };

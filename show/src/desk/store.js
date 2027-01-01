@@ -1,4 +1,4 @@
-// Homes, visitors and photos are kept in this browser (IndexedDB) and sent nowhere. If the browser won't keep them, they last until the tab closes and the page says so.
+// Homes, visitors and photos are kept in this browser (IndexedDB) and, without an account, sent nowhere. If the browser won't keep them, they last until the tab closes and the page says so.
 // With an account, sync.js keeps a copy there too, and hears of every change through watch().
 let db = null, heard = () => {}; const mem = { homes: new Map(), pics: new Map(), set: new Map() };
 const wrap = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });

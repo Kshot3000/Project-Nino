@@ -47,12 +47,13 @@ export function connect({ url, key }) {
       async sweep(names, now = Date.now()) { const old = []; for (let n = 0; ; n += 1000) { const got = must(await photos.list(me.id, { limit: 1000, offset: n })); old.push(...got.filter((f) => !names.has(f.name) && now - Date.parse(f.created_at) > 36e5).map((f) => `${me.id}/${f.name}`)); if (got.length < 1000) break; } await drop(photos, old); },
     },
 
-    /** Puts a home on its own web page, or brings that page up to date. get(photo) hands over a picture. Returns the page's code. */
-    async show(h, agent, color, get) {
+    /** Puts a home on its own web page, or brings that page up to date. get(photo) hands over the real picture, and furnished(photo) the one with furniture. Returns the page's code. */
+    async show(h, agent, color, get, furnished) {
       let code = (await row(h.id))?.code; if (!code) { const r = await pages().insert({ home: h.id }).select('code').single(); code = r.error?.code === '23505' ? (await row(h.id)).code : must(r).code; }
       const have = new Set(await everything(shown, code)), pics = new Map();
-      for (const p of h.photos) { const b = await get(p); if (!b) continue; const { blob } = await shrink(b, 1600), name = `${p.id}-${await mark(blob)}`; if (!have.has(`${code}/${name}`)) { const { error } = await shown.upload(`${code}/${name}`, blob, { contentType: 'image/jpeg', cacheControl: '3600' }); if (error && !there(error)) throw error; } pics.set(p.id, name); }
-      must(await pages().update({ data: publicHome(h, agent, color, pics), changed: new Date().toISOString() }).eq('home', h.id)); const now = new Set([...pics.values()].map((n) => `${code}/${n}`)); await drop(shown, [...have].filter((n) => !now.has(n))); return code;
+      const names = new Set(), put = async (p, b) => { const { blob } = await shrink(b, 1600), name = `${p.id}-${await mark(blob)}`; if (!have.has(`${code}/${name}`)) { const { error } = await shown.upload(`${code}/${name}`, blob, { contentType: 'image/jpeg', cacheControl: '3600' }); if (error && !there(error)) throw error; } names.add(`${code}/${name}`); return name; };
+      for (const p of h.photos) { const b = await get(p); if (!b) continue; const real = await put(p, b), extra = p.stage ? await furnished(p).catch(() => null) : null; pics.set(p.id, extra ? { pic: await put(p, extra), bare: real } : { pic: real }); } // without the furniture, the real photo is shown
+      must(await pages().update({ data: publicHome(h, agent, color, pics), changed: new Date().toISOString() }).eq('home', h.id)); await drop(shown, [...have].filter((n) => !names.has(n))); return code;
     },
     /** Takes the page down. Its link stays reserved, so showing the home again brings back the same one. */
     async hide(home) { const r = await row(home); if (!r) return; must(await pages().update({ data: null, changed: new Date().toISOString() }).eq('home', home)); await drop(shown, await everything(shown, r.code)); },

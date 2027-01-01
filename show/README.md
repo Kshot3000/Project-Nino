@@ -18,7 +18,7 @@ A realtor adds a home once, and every tool works from it. `src/desk/` holds the 
 | --- | --- |
 | `logic.js` | Listing words, the fair housing check, offers, follow-ups, seller update. No page code, tested by `tests/desk.test.mjs` |
 | `flat-walk.js` | The walk-through made from ordinary photos. It must stay free of imports, because `share.js` puts it as text inside the file a realtor sends out |
-| `share.js` | Writes one home as a single HTML file that needs no server |
+| `share.js`, `page.js` | Writes one home as a single HTML file that needs no server. `homeParts()` gives the same page in parts to `src/home.js`, which shows it behind a home's own link (`h/?…`) |
 | `buyer.js` | The monthly cost and the visit request on that page. Free of imports, like `flat-walk.js`. It never shows a rate or down payment of our own: advertising loan terms brings legal duties (Regulation Z, 1026.24), so the buyer types theirs |
 | `cards.js` | Draws the square post, the story and the flyer |
 | `price.js` | The price report. Finds similar sales in the main site's county records (`../data/records.json`, there only when both sites are published together) or uses sales the realtor types in |
@@ -28,10 +28,11 @@ A realtor adds a home once, and every tool works from it. `src/desk/` holds the 
 | `plan.js`, `steps.js` | The plan from listing to closing. `steps.js` holds the steps and how each date is worked out. The days are common starting points that the realtor changes to match the contract |
 | `net.js` | The seller's net sheet. `sheet()` in `logic.js` is the one place that works out what a seller keeps, so offers, the net sheet and the presentation agree |
 | `stage.js`, `stage-scene.js`, `stage-math.js` | Virtual staging. The editor, the three.js drawing (loaded only when it is opened) and the arithmetic. The staged picture is kept beside the real photo under the same id plus `-staged`, always says “Virtually staged”, and buyers can switch to the real room. Posts and flyers use the real photo. Furniture files in `public/furniture` are CC0 models from Poly Haven, made smaller with gltf-transform; the sofa, bed, rug and lamp are made in code |
+| `account.js`, `cloud.js`, `sync.js`, `merge.js`, `public.js` | Accounts, off until `cloud.json` has an address: signing in, keeping devices the same, and what a home's own page may show. See [supabase/README.md](../supabase/README.md) |
 | `store.js` | Keeps homes, visitors and photos in the browser (IndexedDB) and makes photos smaller |
 | `desk.js`, `desk.css` | The page itself |
 | `sample.js` | The example home a first visit starts with |
 
-- Nothing is sent to a server. Clearing the browser removes everything, so realtors are told to save a copy under **Your details**.
+- Without an account, nothing is sent to a server. Clearing the browser removes everything, so realtors are told to save a copy under **Your details**.
 - When a saved home gains a field, add it to `newHome` and `cleanHome` in `logic.js`, so that older copies still open.
 - The fair housing check finds common phrases only. Add one to `RULES` with a test for a phrase that must be flagged and one that must not.

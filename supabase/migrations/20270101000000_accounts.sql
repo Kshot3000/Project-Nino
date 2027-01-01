@@ -54,7 +54,7 @@ create function public.only_public(d jsonb) returns boolean language sql immutab
     and not exists (select 1 from jsonb_each(d) e where e.key not in ('agent','rooms','sample') and jsonb_typeof(e.value) <> 'string')
     and not exists (select 1 from jsonb_each(d->'agent') e where jsonb_typeof(e.value) <> 'string')
     and case when jsonb_typeof(d->'rooms') = 'array' then jsonb_array_length(d->'rooms') <= 60 and not exists (
-      select 1 from jsonb_array_elements(d->'rooms') r where jsonb_typeof(r) <> 'object' or r - array['id','name','pic','w','h','doors'] <> '{}'::jsonb
+      select 1 from jsonb_array_elements(d->'rooms') r where jsonb_typeof(r) <> 'object' or r - array['id','name','pic','bare','w','h','doors'] <> '{}'::jsonb
         or case when jsonb_typeof(r->'doors') = 'array' then exists (select 1 from jsonb_array_elements(r->'doors') o where jsonb_typeof(o) <> 'object' or o - array['x','y','to','say'] <> '{}'::jsonb) else true end)
       else false end, false)
 $$;
