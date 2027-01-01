@@ -1,0 +1,23 @@
+{
+  // Only for a test copy on this computer (npx supabase start). The live project's settings are listed in README.md.
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "nino",
+  "api": { "enabled": true, "port": 54321, "schemas": ["public"], "max_rows": 1000 },
+  "db": { "port": 54322, "major_version": 17, "seed": { "enabled": false } },
+  "realtime": { "enabled": false },
+  "studio": { "enabled": false },
+  "local_smtp": { "enabled": true, "port": 54324 },
+  "storage": { "enabled": true, "file_size_limit": "5MiB" },
+  "edge_runtime": { "enabled": false },
+  "analytics": { "enabled": false },
+  "auth": {
+    "enabled": true,
+    "site_url": "http://localhost:4173/desk.html",
+    "additional_redirect_urls": ["http://localhost:4173/**"],
+    "enable_signup": true,
+    "minimum_password_length": 10,
+    "rate_limit": { "sign_in_sign_ups": 1000, "email_sent": 100 },
+    "email": { "enable_confirmations": false, "max_frequency": "1s",
+      "template": { "confirmation": { "subject": "Your code", "content_path": "./supabase/templates/confirm.html" }, "recovery": { "subject": "Your code for a new password", "content_path": "./supabase/templates/recovery.html" } } }
+  }
+}
