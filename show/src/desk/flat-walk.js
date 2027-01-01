@@ -1,6 +1,6 @@
 // Turns ordinary photos into a walk-through: tap a doorway and you move into it while the next room opens.
 // Kept free of imports, because desk/share.js also puts this file, as text, inside the page a realtor sends out.
-/** rooms: [{ id, name, src, w, h, doors: [{ x, y, to, say }] }], x and y from 0 to 1 across the photo. */
+/** rooms: [{ id, name, src, bare, w, h, doors: [{ x, y, to, say }] }], x and y from 0 to 1 across the photo. bare is the real photo of a room that src shows with furniture added. */
 export function createFlatWalk(box, rooms, { start = 0, onroom, ontap } = {}) {
   const calm = matchMedia('(prefers-reduced-motion:reduce)'), by = new Map(rooms.map((r) => [r.id, r]));
   const view = document.createElement('div'); view.className = 'fw-view'; box.prepend(view);
@@ -12,10 +12,12 @@ export function createFlatWalk(box, rooms, { start = 0, onroom, ontap } = {}) {
     for (const d of room.doors) { const to = by.get(d.to); if (!to) continue; const b = document.createElement('button'); b.type = 'button'; b.className = 'fw-door'; b.style.left = `${d.x * 100}%`; b.style.top = `${d.y * 100}%`; const i = document.createElement('i'), s = document.createElement('span'); s.textContent = d.say || to.name || 'Go here'; b.append(i, s); b.onclick = (e) => { e.stopPropagation(); if (drag.moved) return; stop(); go(d.to, d); }; el.append(b); }
     return el;
   };
+  // furniture that isn't there is always named, and one tap shows the room as it is
+  const label = (room, im) => { view.querySelector('.fw-staged')?.remove(); if (!room.bare) return; const p = document.createElement('p'), t = document.createElement('span'), b = document.createElement('button'); let real = false; p.className = 'fw-staged'; b.type = 'button'; const say = () => { t.textContent = real ? 'The real, empty room' : 'Virtually staged'; b.textContent = real ? 'Show furniture' : 'See it empty'; }; b.onclick = (e) => { e.stopPropagation(); stop(); real = !real; im.src = real ? room.bare : room.src; say(); }; say(); p.append(t, b); p.onpointerdown = (e) => e.stopPropagation(); p.onclick = (e) => e.stopPropagation(); view.append(p); };
   const go = async (id, door) => {
     const room = by.get(id); if (!room || busy || dead || room === at) return; busy = true; const old = layer, next = make(room);
     try { await next.firstChild.decode(); } catch { /* shown as soon as it arrives */ } if (dead) return;
-    at = room; layer = next; shift = 0.5; view.append(next); lay(); onroom?.(room, rooms.indexOf(room));
+    at = room; layer = next; shift = 0.5; view.append(next); lay(); label(room, next.firstChild); onroom?.(room, rooms.indexOf(room));
     if (old) {
       const ease = 'cubic-bezier(.45,0,.2,1)', ms = calm.matches ? 1 : 1150; if (door) old.style.transformOrigin = `${door.x * 100}% ${door.y * 100}%`;
       old.classList.add('fw-leaving'); old.animate([{ transform: 'none' }, { transform: `scale(${door ? 3 : 1.12})` }], { duration: ms, easing: ease, fill: 'forwards' });

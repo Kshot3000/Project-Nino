@@ -1,4 +1,5 @@
 // The thinking behind the realtor workspace: no page, no storage, so tests/desk.test.mjs can check every answer.
+import { cleanStage } from './stage-math.js';
 export const usd = (n) => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-US');
 export const num = (v) => { const n = parseFloat(String(v ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) ? n : 0; };
 const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
@@ -160,7 +161,7 @@ export const cleanPeople = (a) => (Array.isArray(a) ? a.slice(0, 5000).filter((v
 export function cleanHome(o) {
   if (!o || typeof o !== 'object') return null; const h = newHome(), text = (v, n = 2000) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, n) : ''), arr = (v, n) => (Array.isArray(v) ? v.slice(0, n).filter((x) => x && typeof x === 'object') : []), id = (v) => text(v, 40).replace(/[^\w-]/g, '');
   for (const k in h) if (typeof h[k] === 'string') h[k] = text(o[k]) || h[k]; for (const k of ['listing', 'text', 'post']) if (o.words?.[k]) h.words[k] = text(o.words[k], 6000);
-  h.photos = arr(o.photos, 60).map((p) => ({ id: id(p.id), name: text(p.name, 60), note: text(p.note, 300), w: num(p.w) || 3, h: num(p.h) || 2, doors: arr(p.doors, 12).map((d) => ({ x: Math.min(1, num(d.x)), y: Math.min(1, num(d.y)), to: id(d.to), say: text(d.say, 60) })) })).filter((p, i, all) => p.id && all.findIndex((q) => q.id === p.id) === i);
+  h.photos = arr(o.photos, 60).map((p) => ({ id: id(p.id), name: text(p.name, 60), note: text(p.note, 300), ...(cleanStage(p.stage) && { stage: cleanStage(p.stage) }), w: num(p.w) || 3, h: num(p.h) || 2, doors: arr(p.doors, 12).map((d) => ({ x: Math.min(1, num(d.x)), y: Math.min(1, num(d.y)), to: id(d.to), say: text(d.say, 60) })) })).filter((p, i, all) => p.id && all.findIndex((q) => q.id === p.id) === i);
   if (o.sample === true) h.sample = true; h.itemized = o.itemized === true; for (const [k] of PARTS) { const t = text(o.items?.[k], 20); if (t) h.items[k] = t; } for (const k of ['a', 'b', 'c', 'goal']) { const t = text(o.tries?.[k], 20); if (t) h.tries[k] = t; }
   const ids = new Set(h.photos.map((p) => p.id)); h.photos.forEach((p) => (p.doors = p.doors.filter((d) => ids.has(d.to) && d.to !== p.id)));
   h.visitors = cleanPeople(o.visitors);
