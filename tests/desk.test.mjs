@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import '../site/assets/value.js';
-import { cleanHome, cleanPeople, compare, csv, drafts, facts, findHome, followUp, fromCounty, net, newHome, nextMessage, nextSteps, price, priceSay, queue, reach, route, today, update, waiting, wordCheck } from '../show/src/desk/logic.js';
+import { cleanHome, cleanPeople, compare, csv, drafts, facts, findHome, followUp, fromCounty, net, newHome, nextMessage, nextSteps, price, priceFor, priceSay, sheet, costsPct, queue, reach, route, today, update, waiting, wordCheck } from '../show/src/desk/logic.js';
 import { monthly, visitDays, visitNote } from '../show/src/desk/buyer.js';
 import buyerText from '../show/src/desk/buyer.js?raw';
 import walkText from '../show/src/desk/flat-walk.js?raw';
@@ -8,6 +8,8 @@ import { homePage } from '../show/src/desk/share.js';
 import * as T from '../show/src/desk/times.js';
 import { cleanFix, curves, grow, moveSpot, NONE, plainFix, suggest, tone } from '../show/src/desk/light.js';
 import * as S from '../show/src/desk/steps.js';
+import { cleanStage, floorAt, lens, mood, MOST, newStage, PIECES, SETS } from '../show/src/desk/stage-math.js';
+import { existsSync } from 'node:fs';
 
 const photo = (id, doors = [], name = '') => ({ id, name, note: '', w: 3, h: 2, doors: doors.map((to) => ({ x: 0.5, y: 0.5, to, say: '' })) });
 
@@ -119,4 +121,21 @@ describe('the plan from listing to closing', () => {
   it('tells the seller only what concerns them and is still ahead', () => { const t = S.sellerDates(home({ live: '2026-12-01', signed: day, close: '2027-02-15' }), { name: 'Dana Lee' }, day); expect(t).toContain('Mon, Feb 15: Closing day'); expect(t).not.toMatch(/review\.|Ask the seller|photos|payoff/); expect(S.sellerDates(home({}), {}, day)).toBe(''); });
   it('makes a calendar file with whole days', () => { const f = S.datesFile(home({ close: '2027-02-28', done: ['walk'] }), new Date(2027, 0, 4)), open = f.replace(/\r\n /g, ''); expect(open).toContain('DTSTART;VALUE=DATE:20270228\r\nDTEND;VALUE=DATE:20270301'); expect(open).toContain('Closing day (14 Oak St\\, Unit 2)'); expect(open).not.toContain('walk-through'); for (const l of f.split('\r\n')) expect(new TextEncoder().encode(l).length).toBeLessThanOrEqual(75); });
   it('reads only sound plans from a saved copy', () => { expect(S.cleanPlan('x')).toEqual(S.newPlan()); expect(S.cleanPlan({ live: '2027-99-01', close: day, done: ['a', 'a', 5, '<b>'], moved: { photos: day, evil: day, walk: 'x' }, own: [{ id: 'o', say: 'Hi', due: day, z: 1 }, { id: 'p', say: '', due: day }, null] })).toEqual({ ...S.newPlan(), close: day, done: ['a', 'b'], moved: { photos: day }, own: [{ id: 'o', say: 'Hi', due: day }] }); });
+});
+
+describe('the net sheet', () => {
+  const h = newHome({ fee: '5', owed: '100000', tax: '12,000', itemized: true, items: { title: '2,000', lawyer: '700', stamps: '1.50', months: '14', other: '' } });
+  it('takes every line off the price', () => { const s = sheet(400000, h); expect(s.lines).toEqual([['Agent fees', 20000], ['Title insurance and closing', 2000], ['Lawyer', 700], ['Transfer tax', 600], ['Property tax credit', 14000], ['Loan payoff', 100000]]); expect(s.net).toBe(262700); });
+  it('agrees with offers, whichever way costs are entered', () => { expect(net({ price: '400,000', credit: '5000' }, h)).toBe(257700); expect(net({ price: '400000' }, newHome({ fee: '5', costs: '2' }))).toBe(sheet(400000, newHome({ fee: '5', costs: '2' })).net); expect(sheet(400000, { ...h, itemized: false }).lines[1]).toEqual(['Closing costs', 8000]); });
+  it('works backward to a price', () => { for (const x of [h, newHome(), newHome({ owed: '90000' })]) { const p = priceFor(250000, x); expect(p % 500).toBe(0); expect(sheet(p, x).net).toBeGreaterThanOrEqual(250000); expect(sheet(p - 500, x).net).toBeLessThan(250000); } expect(priceFor(0, h)).toBe(0); expect(priceFor(1000, newHome({ fee: '60', costs: '50' }))).toBe(0); });
+  it('hands the presentation one percentage', () => { expect(costsPct(h, 400000)).toBe('4.33'); expect(costsPct(newHome({ costs: '2' }), 400000)).toBe('2'); });
+  it('survives a saved copy', () => { const c = cleanHome(JSON.parse(JSON.stringify({ ...h, items: { ...h.items, evil: 'x', other: { a: 1 } }, tries: { a: '390000', z: 1 } }))); expect(c.itemized).toBe(true); expect(c.items).toEqual({ title: '2,000', lawyer: '700', stamps: '1.50', months: '14' }); expect(c.tries).toEqual({ a: '390000' }); expect(newHome().items).not.toBe(newHome().items); });
+});
+
+describe('virtual staging', () => {
+  it('puts the horizon where the photo has it', () => { expect(lens({ eye: 0.5, wide: 70 }, 1.5).tilt).toBeCloseTo(0); const k = lens({ eye: 0.4, wide: 70 }, 1.5); expect(k.tilt).toBeLessThan(0); expect(0.5 + Math.tan(k.tilt) / Math.tan(k.fov / 2) / 2).toBeCloseTo(0.4, 5); });
+  it('finds the floor under a finger, and nothing above the horizon', () => { const s = { ...newStage(), eye: 0.5 }, up = Math.tan((70 * Math.PI) / 360) / 1.5, f = floorAt(s, 1.5, 0.5, 1); expect(f.x).toBeCloseTo(0); expect(f.z).toBeCloseTo(1.4 / up, 5); expect(floorAt(s, 1.5, 0.5, 0.4)).toBe(null); expect(floorAt(s, 1.5, 0.9, 0.8).x).toBeGreaterThan(0); expect(floorAt(s, 1.5, 0.5, 0.7).z).toBeGreaterThan(floorAt(s, 1.5, 0.5, 0.9).z); });
+  it('has a file for every piece, and only known pieces in every room', () => { for (const [k, [name, file]] of Object.entries(PIECES)) { expect(name, k).toBeTruthy(); if (file) expect(existsSync(`show/public/furniture/${file}.glb`), file).toBe(true); } for (const [, items] of Object.values(SETS)) for (const [kind] of items) expect(Object.hasOwn(PIECES, kind)).toBe(true); });
+  it('keeps only sound rooms from a saved copy', () => { expect(cleanStage(null)).toBe(null); expect(cleanStage({ items: [] })).toBe(null); expect(cleanStage({ items: [{ kind: 'constructor' }, { kind: '../x' }] })).toBe(null); const c = cleanStage({ eye: 9, from: 5, items: [{ kind: 'sofa', x: 99, z: 'x', size: 50, tint: 77, evil: 1 }] }); expect(c).toEqual({ ...newStage(), eye: 0.95, items: [{ kind: 'sofa', x: 12, z: 4, turn: 0, size: 1.8, tint: 4 }] }); expect(cleanStage({ items: Array(99).fill({ kind: 'rug' }) }).items).toHaveLength(MOST); const h = cleanHome(newHome({ photos: [{ ...photo('a'), stage: { items: [{ kind: 'bed' }] } }, { ...photo('b'), stage: 'x' }] })); expect(h.photos[0].stage.items[0].kind).toBe('bed'); expect('stage' in h.photos[1]).toBe(false); });
+  it('matches the light of the room', () => { const shot = (v) => Uint8ClampedArray.from({ length: 400 }, (_, i) => (i % 4 === 3 ? 255 : v[i % 4])); expect(mood(shot([40, 40, 40])).bright).toBeLessThan(mood(shot([200, 200, 200])).bright); const warm = mood(shot([200, 170, 120])).tint; expect(warm[0]).toBeGreaterThan(1); expect(warm[2]).toBeLessThan(1); });
 });
